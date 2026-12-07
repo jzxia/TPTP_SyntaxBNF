@@ -1,121 +1,648 @@
 #!/usr/bin/env python3
-"""Factor the TFF rules in an ANTLR grammar emitted by bnf2antlr_meta.py."""
+"""Left-factor an action-free combined ANTLR grammar, verifying each edit with EPFL."""
 
 import argparse
-import io
+from collections import deque
+from contextlib import ExitStack
+from dataclasses import dataclass
+import json
+import os
 from pathlib import Path
 import subprocess
-import tarfile
+import sys
 import tempfile
+import time
 
 
-TRASH_VERSION = '5.0.0'
-QUERY = Path(__file__).resolve().with_name('factor_tff.xq')
-ANTLR_JAR = QUERY.parents[3] / 'ANTLRParsers/antlr-4.13.2-complete.jar'
-LEXER_MARKER = b'\n// Lexer rules derived from'
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+ANTLR_JAR = REPO / 'ANTLRParsers/antlr-4.13.2-complete.jar'
+VERIFIER_JAR_ENV = 'BNF2ANTLR_EPFL_JAR'
+DEFAULT_PROOF_TIMEOUT = 8
 
 
-def run(command, *, cwd=None, data=None):
-    result = subprocess.run(command, cwd=cwd, input=data, capture_output=True, timeout=60)
+MAX_DEPTH = 7
+MAX_ALTERNATIVES = 48
+MAX_CANDIDATES = 8
+MAX_SCAN_REWRITES_PER_RULE = 3
+
+
+@dataclass(frozen=True)
+class Group:
+    alternatives: tuple
+    quantifier: str = ''
+
+
+@dataclass(frozen=True)
+class Rule:
+    alternatives: tuple
+    start: int
+    end: int
+    has_comment: bool
+
+
+@dataclass(frozen=True)
+class Rewrite:
+    alternatives: tuple
+    dependencies: frozenset
+    description: str
+    preserve_self_reference: bool = False
+
+
+def run(command, *, cwd=None):
+    result = subprocess.run(command, cwd=cwd, capture_output=True, timeout=60)
     if result.returncode:
         diagnostic = (result.stderr or result.stdout).decode('utf-8', errors='replace').strip()
-        raise RuntimeError(f'{command[0]} {command[1]} exited with status {result.returncode}\n'
-                           f'{diagnostic}')
+        invocation = ' '.join(command[:2])
+        raise RuntimeError(f'{invocation} exited with status {result.returncode}\n{diagnostic}')
     return result.stdout
 
 
-def read_bundle(data, filename, artifact_name):
-    with tarfile.open(fileobj=io.BytesIO(data)) as bundle:
-        def read(name):
-            members = [member for member in bundle.getmembers() if member.name == name]
-            if len(members) != 1 or not members[0].isfile():
-                raise RuntimeError(f'Expected one regular {name} artifact from Trash')
-            with bundle.extractfile(members[0]) as stream:
-                return stream.read()
+def decode_alternatives(raw):
+    if not isinstance(raw, list) or not raw or any(not isinstance(branch, list) for branch in raw):
+        raise ValueError('Expected a nonempty list of alternatives')
 
-        errors = read(filename + '.errors').strip()
-        if errors:
-            raise RuntimeError(errors.decode('utf-8', errors='replace'))
-        return read(artifact_name)
+    def decode_atom(atom):
+        if isinstance(atom, str):
+            return atom
+        if isinstance(atom, list) and len(atom) == 2 and atom[1] in ('', '?', '*', '+'):
+            return Group(decode_alternatives(atom[0]), atom[1])
+        raise ValueError('Expected a symbol or an EBNF group')
 
-
-def parse(trash, path):
-    parsed = run([trash, 'parse', str(path)])
-    read_bundle(parsed, path.name, path.name + '.pt')
-    return parsed
+    return tuple(tuple(decode_atom(atom) for atom in branch) for branch in raw)
 
 
-def render(trash, parsed, filename):
-    return read_bundle(run([trash, 'text'], data=parsed), filename, filename)
+def read_rules(reader, path):
+    rules = {}
+    for line in run([*reader, str(path)]).decode('utf-8').splitlines():
+        name, start, end, has_comment, data = line.split('\t', 4)
+        rules[name] = Rule(decode_alternatives(json.loads(data)), int(start), int(end),
+                           has_comment == 'true')
+    return rules
 
 
-def generate_lexer(antlr_jar, path):
-    run(['java', '-XX:-UsePerfData', '-jar', str(antlr_jar), '-Dlanguage=JavaScript',
+def grammar_reader(jar, work):
+    run(['javac', '-J-XX:-UsePerfData', '-cp', str(jar), '-d', str(work),
+         str(HERE / 'ReadGrammar.java')])
+    return ['java', '-XX:-UsePerfData', '-Dfile.encoding=UTF-8',
+            '-cp', f'{work}{os.pathsep}{jar}', 'ReadGrammar']
+
+
+def lexer_artifacts(jar, path):
+    run(['java', '-XX:-UsePerfData', '-jar', str(jar), '-Dlanguage=JavaScript',
          '-no-listener', '-o', 'generated', path.name], cwd=path.parent)
-    return (path.parent / 'generated' / (path.stem + 'Lexer.js')).read_bytes()
+    generated = path.parent / 'generated'
+    return ((generated / (path.stem + 'Lexer.js')).read_bytes(),
+            (generated / (path.stem + '.tokens')).read_bytes())
 
 
-def factor(source, destination, *, trash='trash', antlr_jar=ANTLR_JAR):
+def check_output(jar, path, reader, expected, baseline_lexer, baseline_tokens):
+    observed = {name: rule.alternatives for name, rule in read_rules(reader, path).items()}
+    if observed != expected:
+        raise RuntimeError('The output grammar does not match the verified rule structure')
+    lexer, tokens = lexer_artifacts(jar, path)
+    if baseline_lexer != lexer:
+        raise RuntimeError('ANTLR generated a different lexer, including implicit tokens')
+    if baseline_tokens != tokens:
+        raise RuntimeError('ANTLR generated a different token vocabulary')
+
+
+def render_sequence(sequence, atom_text=str, empty=''):
+    if not sequence:
+        return empty
+    result = []
+    for atom in sequence:
+        if isinstance(atom, Group):
+            body = ' | '.join(render_sequence(branch, atom_text, empty)
+                              for branch in atom.alternatives)
+            result.append('(' + body + ')' + atom.quantifier)
+        else:
+            result.append(atom_text(atom))
+    return ' '.join(result)
+
+
+def render_rule(name, alternatives):
+    lines = [name]
+    for separator, branch in zip((':',) + ('|',) * (len(alternatives) - 1), alternatives):
+        suffix = ' ' + render_sequence(branch) if branch else ''
+        lines.append(f'    {separator}{suffix}')
+    return '\n'.join([*lines, '    ;'])
+
+
+def distinct(items):
+    return tuple(dict.fromkeys(items))
+
+
+def factor_prefixes(alternatives):
+    """Factor exact common prefixes, keeping an empty suffix as an optional group."""
+    groups = {}
+    for sequence in alternatives:
+        sequence = tuple(
+            Group(factor_prefixes(atom.alternatives), atom.quantifier)
+            if isinstance(atom, Group) else atom for atom in sequence
+        )
+        key = sequence[:1]
+        groups.setdefault(key, []).append(sequence)
+
+    result = []
+    for key, sequences in groups.items():
+        if not key or len(sequences) == 1:
+            result.extend(sequences)
+            continue
+        prefix = key
+        shortest = min(map(len, sequences))
+        while len(prefix) < shortest:
+            following = len(prefix) + 1
+            candidate = sequences[0][:following]
+            if any(sequence[:following] != candidate for sequence in sequences[1:]):
+                break
+            prefix = candidate
+        tails = distinct(sequence[len(prefix):] for sequence in sequences)
+        nonempty = factor_prefixes(tuple(tail for tail in tails if tail))
+        if nonempty:
+            result.append(prefix + (Group(nonempty, '?' if () in tails else ''),))
+        else:
+            result.append(prefix)
+    return tuple(result)
+
+
+def nullable_rules(grammar):
+    def atom_is_nullable(atom, nullable):
+        if isinstance(atom, Group):
+            return atom.quantifier in ('?', '*') or any(
+                all(atom_is_nullable(child, nullable) for child in branch)
+                for branch in atom.alternatives
+            )
+        return atom in nullable
+
+    nullable = set()
+    while True:
+        updated = {
+            name for name, alternatives in grammar.items()
+            if any(all(atom_is_nullable(atom, nullable) for atom in branch)
+                   for branch in alternatives)
+        }
+        if updated == nullable:
+            return nullable, atom_is_nullable
+        nullable = updated
+
+
+def list_as_loop(name, alternatives, nullable, atom_is_nullable):
+    """Recognize R -> base tail | R tail with a consuming, nonrecursive tail."""
+    if len(alternatives) != 2:
+        return None
+    for recursive, base in (alternatives, alternatives[::-1]):
+        if not recursive or recursive[0] != name or len(recursive) < 2:
+            continue
+        tail = recursive[1:]
+        stem = base[:-len(tail)]
+        if (not stem or base[-len(tail):] != tail
+                or all(atom_is_nullable(atom, nullable) for atom in tail)
+                or name in references(base)):
+            continue
+        return (stem + (Group((tail,), '+'),),)
+    return None
+
+
+def references(sequence):
+    for atom in sequence:
+        if isinstance(atom, Group):
+            for branch in atom.alternatives:
+                yield from references(branch)
+        else:
+            yield atom
+
+
+def head_references(alternatives, grammar):
+    for sequence in alternatives:
+        if not sequence:
+            continue
+        atom = sequence[0]
+        if isinstance(atom, Group):
+            if not atom.quantifier:
+                yield from head_references(atom.alternatives, grammar)
+        elif atom in grammar:
+            yield atom
+
+
+def recursive_prefixes(owner, grammar):
+    """Find prefixes that can lead back to the same decision at a deeper level."""
+    callers = {name: set() for name in grammar}
+    for name, alternatives in grammar.items():
+        for branch in alternatives:
+            for atom in references(branch):
+                if atom in grammar:
+                    callers[atom].add(name)
+    pending = [owner]
+    seen = set(pending)
+    while pending:
+        parent = pending.pop()
+        added = callers[parent] - seen
+        seen.update(added)
+        pending.extend(added)
+    return seen
+
+
+def left_corner_distances(alternatives, grammar, excluded):
+    queue = deque((ref, 0) for ref in head_references(alternatives, grammar))
+    distances = {}
+    while queue:
+        ref, depth = queue.popleft()
+        if ref in distances or ref in excluded or depth > MAX_DEPTH:
+            continue
+        distances[ref] = depth
+        queue.extend((child, depth + 1) for child in head_references(grammar[ref], grammar))
+    return distances
+
+
+def fold_alternatives(alternatives, prefix, grammar):
+    """Use a named rule when all its alternatives occur as complete branches."""
+    branches = grammar[prefix]
+    if (len(branches) < 2 or () in branches or len(set(branches)) != len(branches)
+            or not set(branches).issubset(alternatives)):
+        return alternatives
+    output = list(alternatives)
+    first = min(output.index(branch) for branch in branches)
+    output = [branch for branch in output if branch not in branches]
+    output.insert(first, (prefix,))
+    return tuple(output)
+
+
+class ExpansionLimit(ValueError):
+    pass
+
+
+def reveal_prefix(owner, alternatives, prefix, grammar, nullable, atom_is_nullable):
+    dependencies = set()
+    expanded = []
+
+    def expand(sequence, depth, visiting):
+        if len(expanded) >= MAX_ALTERNATIVES:
+            raise ExpansionLimit()
+        if not sequence or sequence[0] == prefix:
+            expanded.append(sequence)
+            return
+        atom, *rest = sequence
+        suffix = tuple(rest)
+        if isinstance(atom, Group):
+            if atom.quantifier or prefix not in left_corner_distances(
+                    atom.alternatives, grammar, visiting):
+                expanded.append(sequence)
+                return
+            branches = atom.alternatives
+        elif atom in grammar and prefix in left_corner_distances(
+                grammar[atom], grammar, visiting | {atom}):
+            if atom in visiting:
+                raise ExpansionLimit()
+            dependencies.add(atom)
+            branches = list_as_loop(atom, grammar[atom], nullable, atom_is_nullable)
+            if branches is None:
+                branches = grammar[atom]
+                if any(branch and branch[0] == atom for branch in branches):
+                    raise ExpansionLimit()
+            visiting = visiting | {atom}
+        else:
+            expanded.append(sequence)
+            return
+
+        if depth >= MAX_DEPTH:
+            raise ExpansionLimit()
+        for branch in branches:
+            expand(branch + suffix, depth + 1, visiting)
+
+    folded = fold_alternatives(alternatives, prefix, grammar)
+    if folded != alternatives:
+        dependencies.add(prefix)
+    try:
+        for sequence in folded:
+            expand(sequence, 0, {owner})
+    except ExpansionLimit:
+        return None
+    if sum(bool(branch) and branch[0] == prefix for branch in expanded) < 2:
+        return None
+    # Limit this rewrite to the chosen prefix. Other branches retain their order.
+    matching = tuple(branch for branch in expanded if branch and branch[0] == prefix)
+    factored = factor_prefixes(matching)
+    result = []
+    for sequence in expanded:
+        if sequence and sequence[0] == prefix:
+            if factored:
+                result.extend(factored)
+                factored = ()
+        else:
+            result.append(sequence)
+    return Rewrite(tuple(result), frozenset(dependencies), f'factor shared {prefix}')
+
+
+def candidates(name, grammar, preferred=None):
+    alternatives = grammar[name]
+    nullable, atom_is_nullable = nullable_rules(grammar)
+    loop = list_as_loop(name, alternatives, nullable, atom_is_nullable)
+    if loop is not None:
+        yield Rewrite(loop, frozenset(), 'factor homogeneous left-recursive list', True)
+        return
+    if any(name in head_references((branch,), grammar) for branch in alternatives):
+        return
+
+    if preferred is None:
+        direct = factor_prefixes(alternatives)
+        if direct != alternatives:
+            yield Rewrite(direct, frozenset(), 'factor explicit prefixes')
+
+    per_branch = [left_corner_distances((branch,), grammar, {name}) for branch in alternatives]
+    prefixes = distinct(prefix for distances in per_branch for prefix in distances)
+    recursive = recursive_prefixes(name, grammar)
+    score = {}
+    for prefix in prefixes:
+        hits = [distances[prefix] for distances in per_branch if prefix in distances]
+        foldable = fold_alternatives(alternatives, prefix, grammar) != alternatives
+        if len(hits) >= 2 or (hits and foldable):
+            score[prefix] = (not foldable, prefix not in recursive, -len(hits), sum(hits))
+    ranked = sorted(score, key=score.get)[:MAX_CANDIDATES] if preferred is None else [preferred]
+    for prefix in ranked:
+        proposed = reveal_prefix(name, alternatives, prefix, grammar, nullable, atom_is_nullable)
+        if proposed is not None and proposed.alternatives != alternatives:
+            yield proposed
+
+
+def proof_grammar(owner, grammar, rewrite, rule_names, terminal_names):
+    """Build a local CFG over actual tokens and placeholders for unchanged calls."""
+    included = rewrite.dependencies | {owner}
+    opaque_owner = not rewrite.preserve_self_reference
+    alphabet = set()
+
+    def rule_symbol(name):
+        return 'rule_' + str(rule_names.setdefault(name, len(rule_names)))
+
+    def encode(atom):
+        if atom in included and not (atom == owner and opaque_owner):
+            return rule_symbol(atom)
+        terminal = 'atom_' + str(terminal_names.setdefault(atom, len(terminal_names)))
+        alphabet.add(terminal)
+        return terminal
+
+    # A fresh final token makes an empty derivation observable to the verifier.
+    work = [owner]
+    seen = set()
+    lines = [f'proof_start -> {rule_symbol(owner)} proof_end']
+    while work:
+        name = work.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        alternatives = grammar[name]
+        body = ' | '.join(render_sequence(branch, encode, empty='""') for branch in alternatives)
+        lines.append(f'{rule_symbol(name)} -> ' + body)
+        for branch in alternatives:
+            for atom in references(branch):
+                if atom in included and not (atom == owner and opaque_owner):
+                    work.append(atom)
+    return '\n'.join(lines) + '\n', alphabet
+
+
+class Verifier:
+    @classmethod
+    def from_jar(cls, jar, directory, timeout):
+        return cls(['java', '-XX:-UsePerfData', '-Xmx512m', '-Xss8m', '-cp',
+                    str(jar.resolve()), 'VerifyRewrite'], directory, timeout)
+
+    def __init__(self, command, directory, timeout):
+        self.command = command
+        self.directory = directory
+        self.timeout = timeout
+        self.proofs = {}
+        if run([*command, '--version']).strip() != b'EPFL GrammarComparison bridge 1':
+            raise ValueError('Expected the bundled VerifyRewrite bridge')
+
+    def check(self, name, before, after, rewrite, *, deadline=None):
+        # Identical local grammars up to renaming have the same proof.
+        rule_names, terminal_names = {}, {}
+        before_text, before_alphabet = proof_grammar(
+            name, before, rewrite, rule_names, terminal_names)
+        after_text, after_alphabet = proof_grammar(
+            name, after, rewrite, rule_names, terminal_names)
+        if before_alphabet != after_alphabet:
+            return 'different proof alphabets'
+        key = before_text, after_text
+        if key in self.proofs:
+            return self.proofs[key]
+
+        wall_timeout = self.timeout + 3
+        if deadline is not None:
+            wall_timeout = min(wall_timeout, deadline - time.monotonic())
+            if wall_timeout <= 0:
+                return 'timeout'
+        verdict = self.prove(before_text, after_text, wall_timeout)
+        if verdict != 'timeout' or wall_timeout == self.timeout + 3:
+            self.proofs[key] = verdict
+        return verdict
+
+    def prove(self, before, after, wall_timeout):
+        old = self.directory / 'before.gram'
+        new = self.directory / 'after.gram'
+        old.write_text(before, encoding='utf-8')
+        new.write_text(after, encoding='utf-8')
+        try:
+            result = subprocess.run([*self.command, str(old), str(new), str(self.timeout)],
+                                    cwd=self.directory, capture_output=True, text=True,
+                                    timeout=wall_timeout, check=False)
+        except subprocess.TimeoutExpired:
+            return 'timeout'
+        if result.returncode:
+            diagnostic = (result.stderr or result.stdout).strip().splitlines()
+            return 'verifier error' + (f' ({diagnostic[0]})' if diagnostic else '')
+        last_line = result.stdout.strip().splitlines()[-1:]
+        return {
+            'EPFL: equivalent': 'equivalent',
+            'EPFL: different': 'different',
+            'EPFL: unknown': 'unknown',
+        }.get(last_line[0] if last_line else '', 'unexpected verifier response')
+
+
+def implicit_literals(tokens):
+    entries = [line.rpartition('=') for line in tokens.decode('utf-8').splitlines()]
+    implicit_ids = {number for name, delimiter, number in entries
+                    if delimiter and name.startswith('T__') and name[3:].isdigit()}
+    return {name for name, delimiter, number in entries
+            if delimiter and name.startswith("'") and number in implicit_ids}
+
+
+def literal_order(grammar, implicit):
+    return distinct(atom for alternatives in grammar.values() for branch in alternatives
+                    for atom in references(branch) if atom in implicit)
+
+
+def factor_rules(rules, selected, verifier, *, implicit=None, edits=None):
+    grammar = {name: rule.alternatives for name, rule in rules.items()}
+    whole_grammar = implicit is not None
+    original_order = literal_order(grammar, implicit) if whole_grammar else ()
+    proof_count = 0
+    for name, preferred in selected:
+        if rules[name].has_comment:
+            print(f'{name}: skipped rule containing a comment', file=sys.stderr)
+            continue
+        tried = set()
+        visits = MAX_SCAN_REWRITES_PER_RULE if whole_grammar else 1
+        deadline = time.monotonic() + verifier.timeout + 3 if whole_grammar else None
+        for _ in range(visits):
+            accepted = None
+            for proposal in candidates(name, grammar, preferred):
+                attempt = grammar[name], proposal
+                if attempt in tried:
+                    continue
+                if whole_grammar and (len(tried) >= MAX_CANDIDATES
+                                      or time.monotonic() >= deadline):
+                    break
+                tried.add(attempt)
+                updated = grammar | {name: proposal.alternatives}
+                if whole_grammar and literal_order(updated, implicit) != original_order:
+                    verdict = 'implicit token order would change'
+                else:
+                    verdict = verifier.check(name, grammar, updated, proposal, deadline=deadline)
+                print(f'{name}: {proposal.description} [{verdict}]', file=sys.stderr)
+                if verdict == 'equivalent':
+                    accepted = updated
+                    break
+            if accepted is None:
+                break
+            grammar = accepted
+            proof_count += 1
+            if edits is not None:
+                edits.append((name, proposal))
+    return grammar, proof_count
+
+
+def render_edits(original, rules, updated):
+    # The ANTLR tool's source ranges count UTF-16 code units.
+    source = original.decode('utf-8').encode('utf-16-le')
+    newline = '\r\n' if b'\r\n' in original else '\n'
+    for name, span in reversed(tuple(rules.items())):
+        if span.alternatives != updated[name]:
+            body = render_rule(name, updated[name]).replace('\n', newline).encode('utf-16-le')
+            source = source[:2 * span.start] + body + source[2 * span.end:]
+    return source.decode('utf-16-le').encode('utf-8')
+
+
+def select_rules(specifications, rules):
+    if not specifications:
+        return [(name, None) for name in rules]
+    selected = []
+    for specification in specifications:
+        name, _, prefix = specification.partition('=')
+        if name not in rules or prefix and (prefix not in rules or prefix == name):
+            raise ValueError(f'Unknown or invalid rule selection: {specification}')
+        selected.append((name, prefix or None))
+    return selected
+
+
+def encode_group(group):
+    return group.alternatives, group.quantifier
+
+
+def proof_log(edits):
+    lines = [json.dumps({'version': 1})]
+    for name, rewrite in edits:
+        lines.append(json.dumps({
+            'rule': name,
+            'dependencies': sorted(rewrite.dependencies),
+            'recursive': rewrite.preserve_self_reference,
+            'alternatives': rewrite.alternatives,
+        }, default=encode_group))
+    return ('\n'.join(lines) + '\n').encode('utf-8')
+
+
+def publish(outputs):
+    with ExitStack() as stack:
+        staged = []
+        for destination, data in outputs:
+            if destination.is_dir():
+                raise IsADirectoryError(f'Expected an output file: {destination}')
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            scratch = stack.enter_context(
+                tempfile.TemporaryDirectory(prefix='.factored-', dir=destination.parent))
+            candidate = Path(scratch) / destination.name
+            candidate.write_bytes(data)
+            staged.append((candidate, destination))
+        for candidate, destination in staged:
+            candidate.replace(destination)
+
+
+def resolve_verifier_jar(path):
+    if path is None:
+        configured = os.environ.get(VERIFIER_JAR_ENV)
+        if not configured:
+            raise ValueError(f'Pass --verifier-jar or set {VERIFIER_JAR_ENV} to the JAR '
+                             'built by postprocessor/build_verifier.sh')
+        path = Path(configured)
+    path = path.resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f'EPFL verifier JAR not found: {path}')
+    return path
+
+
+def factor(source, destination, jar, verifier_jar, specifications=(),
+           timeout=DEFAULT_PROOF_TIMEOUT, *, log=None):
     source = source.resolve()
-    antlr_jar = antlr_jar.resolve()
-    if source == destination.resolve():
-        raise ValueError('Use a separate output directory to retain the original grammar')
-    if source.suffix != '.g4' or source.name != destination.name:
+    jar = jar.resolve()
+    verifier_jar = resolve_verifier_jar(verifier_jar)
+    if source == destination.resolve() or source.suffix != '.g4' or source.name != destination.name:
         raise ValueError('Use the same .g4 filename in a separate output directory')
-    if not antlr_jar.is_file():
-        raise FileNotFoundError(f'ANTLR JAR not found at {antlr_jar}')
-    version = run([trash, '--version']).decode('utf-8').strip()
-    if version != TRASH_VERSION:
-        raise RuntimeError(f'Expected Trash {TRASH_VERSION}, found {version}')
+    if destination.resolve() in (jar, verifier_jar):
+        raise ValueError('Use a separate file for the output grammar')
+    if log is not None and log.resolve() in (source, destination.resolve(), jar, verifier_jar):
+        raise ValueError('Use a separate file for the proof log')
+    if not jar.is_file():
+        raise FileNotFoundError(f'ANTLR JAR not found: {jar}')
 
     original = source.read_bytes()
-    _, marker, original_lexer = original.partition(LEXER_MARKER)
-    if not marker:
-        raise ValueError('Expected the lexer section emitted by bnf2antlr_meta.py')
+    with tempfile.TemporaryDirectory(prefix='automatic-factoring-') as scratch:
+        work = Path(scratch)
+        before = work / 'baseline' / source.name
+        after = work / 'candidate' / source.name
+        before.parent.mkdir()
+        after.parent.mkdir()
+        before.write_bytes(original)
+        reader = grammar_reader(jar, work)
+        rules = read_rules(reader, before)
+        baseline_lexer, baseline_tokens = lexer_artifacts(jar, before)
+        verifier = Verifier.from_jar(verifier_jar, work, timeout)
+        edits = [] if log is not None else None
+        grammar, count = factor_rules(
+            rules, select_rules(specifications, rules), verifier,
+            implicit=None if specifications else implicit_literals(baseline_tokens),
+            edits=edits,
+        )
+        output = render_edits(original, rules, grammar)
+        after.write_bytes(output)
+        check_output(jar, after, reader, grammar, baseline_lexer, baseline_tokens)
 
-    with tempfile.TemporaryDirectory(prefix='bnf2antlr-factor-') as temporary:
-        work = Path(temporary)
-        baseline = work / 'original' / source.name
-        baseline.parent.mkdir()
-        baseline.write_bytes(original)
-        parsed = parse(trash, baseline)
-        if render(trash, parsed, source.name) != original:
-            raise RuntimeError('Trash changed the grammar during a no-op round trip')
-
-        modified = run([trash, 'xquery', '-q', str(QUERY)], data=parsed)
-        optimized = render(trash, modified, source.name)
-        if optimized == original:
-            raise RuntimeError('The factoring query produced no changes')
-        if optimized.partition(LEXER_MARKER)[1:] != (marker, original_lexer):
-            raise RuntimeError('The rewrite changed the lexer section')
-
-        candidate = work / 'factored' / source.name
-        candidate.parent.mkdir()
-        candidate.write_bytes(optimized)
-        parse(trash, candidate)
-        if generate_lexer(antlr_jar, baseline) != generate_lexer(antlr_jar, candidate):
-            raise RuntimeError('The generated lexers differ, including implicit tokens')
-
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.factored-', dir=destination.parent) as temporary:
-        output = Path(temporary) / destination.name
-        output.write_bytes(optimized)
-        output.replace(destination)
+    outputs = [] if log is None else [(log, proof_log(edits))]
+    publish([*outputs, (destination, output)])
+    return count
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', type=Path)
-    parser.add_argument('-o', '--output', required=True, type=Path)
-    parser.add_argument('--trash', default='trash', help='Trash 5.0.0 executable (default: trash on PATH)')
-    parser.add_argument('--antlr-jar', type=Path, default=ANTLR_JAR,
-                        help='ANTLR 4.13.2 complete JAR (defaults to the repository copy)')
+    parser.add_argument('-o', '--output', type=Path, required=True)
+    parser.add_argument('--verifier-jar', type=Path,
+                        help=f'EPFL verifier JAR (default: ${VERIFIER_JAR_ENV})')
+    parser.add_argument('--antlr-jar', type=Path, default=ANTLR_JAR)
+    parser.add_argument('--proof-log', type=Path, metavar='FILE',
+                        help='record accepted edits for verify_factoring.py')
+    parser.add_argument('--rule', action='append', default=[], metavar='RULE[=PREFIX]',
+                        help='focus on selected rules (default: scan every parser rule)')
+    parser.add_argument('--proof-timeout', type=int, default=DEFAULT_PROOF_TIMEOUT, metavar='SECONDS')
     args = parser.parse_args()
+    if args.proof_timeout < 1:
+        parser.error('--proof-timeout must be positive')
     try:
-        factor(args.input, args.output, trash=args.trash, antlr_jar=args.antlr_jar)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, tarfile.TarError) as error:
+        count = factor(args.input, args.output, args.antlr_jar,
+                       args.verifier_jar, args.rule, args.proof_timeout,
+                       log=args.proof_log)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Factoring failed: {error}\n')
-    print(f'Wrote {args.output} using Trash {TRASH_VERSION} and verified identical generated lexers.')
+    print(f'Wrote {args.output} with {count} EPFL-verified rewrite(s) and identical lexer and tokens.')
 
 
 if __name__ == '__main__':

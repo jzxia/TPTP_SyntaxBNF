@@ -262,8 +262,19 @@ intentional restriction of the broad `::=` grammar, not full enforcement of
 in semantic restrictions, such as `$true`, `$sum`, and `$ite`, do not create
 implicit tokens and already reach the parser as `Dollar_word`.
 
-## TFF grammar postprocessor
+## Automatic grammar factoring
 
-The optional Trash-based postprocessor factors TFF rules in the generated ANTLR
-grammar to speed up parsing while preserving accepted input. See the
-[postprocessor README](BNF2ANTLR/postprocessor/README.md) for details.
+The converter emits the raw grammar by default. Use `--factor` to left-factor
+parser rules before writing the grammar. The postprocessor verifies each
+accepted edit with EPFL GrammarComparison and checks that ANTLR generates the
+same lexer and token vocabulary.
+
+```sh
+python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py --factor \
+  --verifier-jar /path/to/epfl.jar -o /tmp/factored/TPTP.g4
+```
+
+Set `BNF2ANTLR_EPFL_JAR` to supply the verifier JAR through the environment.
+
+See the [postprocessor README](BNF2ANTLR/postprocessor/README.md) for verifier
+setup, standalone factoring, and proof replay.

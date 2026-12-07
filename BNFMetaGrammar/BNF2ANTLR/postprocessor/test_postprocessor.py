@@ -1,25 +1,31 @@
 import importlib.util
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 from antlr4 import CommonTokenStream, InputStream, Token
 from antlr4.error.ErrorListener import ErrorListener
 
-from BNFMetaGrammar.BNF2ANTLR.postprocessor.factor import ANTLR_JAR, factor, run
+from BNFMetaGrammar.BNF2ANTLR.postprocessor.factor import (
+    ANTLR_JAR, REPO, VERIFIER_JAR_ENV, Rewrite, Rule, Verifier, factor, factor_rules,
+    proof_log, resolve_verifier_jar, run,
+)
+from BNFMetaGrammar.BNF2ANTLR.postprocessor.verify_factoring import replay, verify
 
 
-TRASH = os.environ.get('BNF2ANTLR_TRASH', 'trash')
+CONVERTER = REPO / 'BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py'
 
 
 class SyntaxErrors(ErrorListener):
     def __init__(self):
-        self.messages = []
+        self.found = False
 
     def syntaxError(self, recognizer, offendingSymbol, line, column, msg, e):
-        self.messages.append(msg)
+        self.found = True
 
 
 def generated_class(directory, name):
@@ -41,78 +47,165 @@ def accepts(lexer_class, parser_class, text):
     parser.removeErrorListeners()
     parser.addErrorListener(errors)
     parser.tptp_file()
-    return not errors.messages and tokens.LA(1) == Token.EOF
+    return not errors.found and tokens.LA(1) == Token.EOF
 
 
-class PostprocessorTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        temporary = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(temporary.cleanup)
-        cls.work = Path(temporary.name)
-        cls.original = cls.work / 'original/TPTP.g4'
-        cls.original.parent.mkdir()
-        cls.factored = cls.work / 'factored/TPTP.g4'
-        converter = Path(__file__).resolve().parents[1] / 'bnf2antlr_meta.py'
-        run([sys.executable, str(converter), '-o', str(cls.original)])
-        factor(cls.original, cls.factored, trash=TRASH)
-        cls.parsers = {}
-        for path in (cls.original, cls.factored):
-            run(['java', '-jar', str(ANTLR_JAR), '-Dlanguage=Python3', '-no-listener',
-                 '-o', 'generated', path.name], cwd=path.parent)
-            generated = path.parent / 'generated'
-            cls.parsers[path.parent.name] = (generated_class(generated, 'TPTPLexer'),
-                                             generated_class(generated, 'TPTPParser'))
+def verifier_jar():
+    if not os.environ.get(VERIFIER_JAR_ENV):
+        raise unittest.SkipTest(f'Set {VERIFIER_JAR_ENV} to the JAR built by build_verifier.sh')
+    return resolve_verifier_jar(None)
 
-    def test_tff_membership(self):
-        examples = {
-            'p': True,
-            'X': True,
-            'p => q': True,
-            'p & q & r': True,
-            'p | q | r': True,
-            '(p & q) | r': True,
-            'p => q => r': False,
-            'p & q | r': False,
-            'p ~& q': True,
-            'p ~| q': True,
-            '1 = 2': True,
-            '1': False,
-            '[a,b] != X': True,
-            '[a,b]': False,
-            '(p => q) = (r | s)': True,
-            '~(p = q)': True,
-            '~p = q': False,
-            '! [X:$i] : p(X) & q': True,
-            '! [X:$i] : (p(X) & q)': True,
-            'f == a': True,
-            '[p] --> [q]': True,
-        }
-        for formula, expected in examples.items():
-            text = f'tff(a,axiom,{formula}).'
-            for variant, parser in self.parsers.items():
-                with self.subTest(formula=formula, variant=variant):
-                    self.assertEqual(expected, accepts(*parser, text))
 
-    def test_unreviewed_inputs_preserve_an_existing_output(self):
-        source = self.work / 'guard/TPTP.g4'
-        source.parent.mkdir()
-        original = self.original.read_text(encoding='utf-8')
-        changed = original.replace("tff_unit_formula '&' tff_unit_formula",
-                                   "tff_unit_formula '& ' tff_unit_formula", 1)
-        self.assertNotEqual(original, changed)
-        test_inputs = {
-            'changed literal': changed,
-            'helper collision': original + '\nbnf2antlr_tff_formula_term : variable ;\n',
-            'repeat application': self.factored.read_text(encoding='utf-8'),
-        }
-        output = self.work / 'guard-output/TPTP.g4'
-        output.parent.mkdir()
-        sentinel = b'existing output\n'
-        output.write_bytes(sentinel)
-        for label, grammar in test_inputs.items():
-            with self.subTest(label=label):
-                source.write_text(grammar, encoding='utf-8')
-                with self.assertRaisesRegex(RuntimeError, 'Expected the original action-free TFF rule structure'):
-                    factor(source, output, trash=TRASH)
-                self.assertEqual(sentinel, output.read_bytes())
+class FactoringTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+
+    def grammar(self, text):
+        before = self.directory / 'before' / 'Example.g4'
+        after = self.directory / 'after' / before.name
+        before.parent.mkdir()
+        before.write_text('grammar Example;\n' + text, encoding='utf-8')
+        return before, after
+
+    def test_nested_group_retains_empty_suffix_and_utf16_offsets(self):
+        before, after = self.grammar(
+            "// A Unicode comment 🐾\nentry : ('x' | 'x' 'b') EOF;\n"
+            "untouched : 'x' /* keep this comment */ 'b' | 'x';\n"
+            "WS : [ \\t]+ -> skip;\n"
+        )
+        log = self.directory / 'rewrites.jsonl'
+        count = factor(before, after, ANTLR_JAR, verifier_jar(), ['entry', 'untouched'], 15, log=log)
+        self.assertEqual(1, count)
+        self.assertEqual((1, 1), verify(before, after, log, ANTLR_JAR, verifier_jar(), 15))
+        text = after.read_text(encoding='utf-8')
+        self.assertIn("('x' ('b')?) EOF", text)
+        self.assertIn("// A Unicode comment 🐾\n", text)
+        self.assertIn("untouched : 'x' /* keep this comment */ 'b' | 'x';\n", text)
+        after.write_text(text.replace("('b')?", "('b')"), encoding='utf-8')
+        with self.assertRaisesRegex(RuntimeError, 'does not match the verified rule structure'):
+            verify(before, after, log, ANTLR_JAR, verifier_jar(), 15)
+
+    def test_dropping_empty_alternative_fails_epfl(self):
+        bridge = Verifier(['java', '-cp', str(verifier_jar()), 'VerifyRewrite'], self.directory, 15)
+        before = {'entry': ((), ("'x'",))}
+        after = {'entry': (("'x'",),)}
+        proposal = Rewrite(after['entry'], frozenset(), 'drop epsilon')
+        log = self.directory / 'rewrites.jsonl'
+        log.write_bytes(proof_log([('entry', proposal)]))
+        with self.assertRaisesRegex(RuntimeError, r'did not prove edit 1 of entry \(different\)'):
+            replay(before, log, bridge)
+
+    def test_unknown_proof_keeps_source_rule(self):
+        body = (("'x'",), ("'x'", "'b'"))
+        verifier = Mock()
+        verifier.check.return_value = 'unknown'
+        updated, count = factor_rules({'entry': Rule(body, 0, 0, False)},
+                                      [('entry', None)], verifier)
+        verifier.check.assert_called_once()
+        self.assertEqual(({'entry': body}, 0), (updated, count))
+
+    def test_implicit_token_renumbering_leaves_existing_output(self):
+        before, after = self.grammar(
+            "entry : 'a' 'x' EOF | 'b' 'y' EOF | 'a' 'z' EOF;\n"
+            "WS : [ \\t]+ -> skip;\n"
+        )
+        after.parent.mkdir()
+        after.write_bytes(b'existing output')
+        with self.assertRaisesRegex(RuntimeError, 'different lexer'):
+            factor(before, after, ANTLR_JAR, verifier_jar(), ['entry'], 15)
+        self.assertEqual(b'existing output', after.read_bytes())
+
+    def test_default_scans_all_rules_and_skips_token_renumbering(self):
+        before, after = self.grammar(
+            "entry : fof_arguments extra risky EOF;\n"
+            "fof_arguments : 'p' 'q' | 'p';\n"
+            "extra : 'u' 'v' | 'u';\n"
+            "risky : 'a' 'x' | 'b' 'y' | 'a' 'z';\n"
+        )
+        self.assertEqual(2, factor(before, after, ANTLR_JAR, verifier_jar(), [], 15))
+        text = after.read_text()
+        self.assertIn("fof_arguments\n    : 'p' ('q')?", text)
+        self.assertIn("extra\n    : 'u' ('v')?", text)
+        self.assertIn("risky : 'a' 'x' | 'b' 'y' | 'a' 'z';", text)
+
+    def test_labeled_alternatives_are_rejected_before_rewriting(self):
+        before, after = self.grammar(
+            "entry : 'x' EOF # Standalone | 'x' 'b' EOF # Followed;\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, 'Unsupported grammar construct'):
+            factor(before, after, ANTLR_JAR, verifier_jar(), ['entry'], 15)
+        self.assertFalse(after.exists())
+
+
+class TPTPIntegrationTest(unittest.TestCase):
+    def test_converter_factors_custom_output_and_records_replayable_proof(self):
+        jar = verifier_jar()
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            bnf = work / 'example.bnf'
+            bnf.write_text("<TPTP_file> ::= <item>\n<item> ::= x | x y\n", encoding='utf-8')
+            original = work / 'raw' / 'Example.g4'
+            factored = work / 'factored' / original.name
+            log = work / 'edits.jsonl'
+            convert = [sys.executable, str(CONVERTER), str(bnf), '--output-grammar-name', 'Example']
+            run([*convert, '-o', str(original)])
+            output = run([*convert, '-o', str(factored), '--factor', '--verifier-jar', str(jar),
+                          '--proof-log', str(log)])
+            self.assertIn(b'1 EPFL-verified rewrite', output)
+            self.assertIn("item\n    : 'x' ('y')?", factored.read_text(encoding='utf-8'))
+            self.assertEqual((1, 1), verify(original, factored, log, ANTLR_JAR, jar, 15))
+
+            prior = factored.read_bytes()
+            failure = subprocess.run(
+                [*convert, '-o', str(factored), '--factor', '--verifier-jar', str(work / 'missing.jar')],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(1, failure.returncode)
+            self.assertIn('EPFL verifier JAR not found', failure.stderr)
+            self.assertEqual(prior, factored.read_bytes())
+
+    def test_factored_grammar_accepts_same_fof_and_txf_cases(self):
+        factored = REPO / 'BNFMetaGrammar/ANTLRGrammar/converted_by_meta/TPTP_optimized.g4'
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            original = work / 'original' / factored.name
+            run([sys.executable, str(CONVERTER), '-o', str(original),
+                 '--output-grammar-name', original.stem])
+            parsers = []
+            for version, grammar in [('original', original), ('factored', factored)]:
+                build = work / version / 'python'
+                run(['java', '-XX:-UsePerfData', '-jar', str(ANTLR_JAR), '-Dlanguage=Python3',
+                     '-no-listener', '-o', str(build), grammar.name], cwd=grammar.parent)
+                parsers.append((
+                    version, generated_class(build, grammar.stem + 'Lexer'),
+                    generated_class(build, grammar.stem + 'Parser'),
+                ))
+            cases = {
+                'fof': {
+                    'p': True, '((p => q) => r)': True, 'p & q & r': True,
+                    'p | q | r': True, 'p & q | r': False, 'p => q => r': False,
+                    'p(f(f(a)),g(a,b))': True, 'p(a,)': False, '[p] --> [q]': True,
+                    '! [X] : p(X) & q': True, 'X = f(a)': True, 'X': False,
+                },
+                'tff': {
+                    'p': True, '1': False, '1 = 2': True, '[p]': False, '[] --> []': True,
+                    '[p] --> [q]': True, '[[p] --> [q]] --> [q]': True,
+                    '[[p]] --> [q]': True, '[p,] --> [q]': False, '[p] -->': False,
+                    '[p] --> [q] & r': False, '([p] --> [q]) & r': True,
+                    '[p] = [q] & r': True, 'p([a,b],f(c),42)': True,
+                    '[p] == [q]': False, 'p == [q]': True, '~p = q': False,
+                    '! [X:$i] : (p(X) & q)': True, 'p : $i': True,
+                },
+            }
+            for dialect, formulas in cases.items():
+                for body, expected in formulas.items():
+                    for version, lexer, parser in parsers:
+                        with self.subTest(dialect=dialect, body=body, version=version):
+                            self.assertEqual(expected, accepts(lexer, parser,
+                                                               f'{dialect}(a,axiom,{body}).'))
+
+
+if __name__ == '__main__':
+    unittest.main()

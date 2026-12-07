@@ -21,6 +21,11 @@ from typing import Any, cast
 import antlr4
 import antlr4.error.ErrorListener
 
+if __package__:
+    from .postprocessor import factor as postprocessor
+else:
+    from postprocessor import factor as postprocessor
+
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_METAGRAMMAR = REPOSITORY_ROOT / "BNFMetaGrammar/BNFMetaParser.g4"
@@ -418,11 +423,19 @@ def main(argv=None) -> int:
         help="output grammar name (default: TPTP)")
     arg_parser.add_argument("--metagrammar", type=Path, default=DEFAULT_METAGRAMMAR)
     arg_parser.add_argument("--antlr-jar", type=Path, default=DEFAULT_ANTLR_JAR)
+    arg_parser.add_argument("--factor", action="store_true",
+        help="left-factor parser rules and verify each rewrite with EPFL")
+    arg_parser.add_argument("--verifier-jar", type=Path,
+        help=f"EPFL verifier JAR for --factor (default: ${postprocessor.VERIFIER_JAR_ENV})")
+    arg_parser.add_argument("--proof-log", type=Path, metavar="FILE",
+        help="record the verified rewrites from --factor")
     arg_parser.add_argument("--debug", action="store_true",
         help="print generated lexer/parser class details")
     args = arg_parser.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", args.output_grammar_name):
         arg_parser.error(f"invalid ANTLR grammar name: {args.output_grammar_name!r}")
+    if not args.factor and (args.verifier_jar is not None or args.proof_log is not None):
+        arg_parser.error("--verifier-jar and --proof-log require --factor")
 
     try:
         output_path: Path = args.output
@@ -436,8 +449,17 @@ def main(argv=None) -> int:
             output_path /= f"{args.output_grammar_name}.g4"
 
         input_path: Path = select_input_file(args.input)
+        metagrammar = args.metagrammar.resolve()
+        antlr_jar = args.antlr_jar.resolve()
+        if args.factor:
+            verifier_jar = postprocessor.resolve_verifier_jar(args.verifier_jar)
+            inputs = {input_path.resolve(), metagrammar,
+                      metagrammar.with_name("BNFMetaLexer.g4").resolve()}
+            for artifact in (output_path, args.proof_log):
+                if artifact is not None and artifact.resolve() in inputs:
+                    raise ConversionError(f"Use a separate path from the input files: {artifact}")
         bnf_source_text, LexerClass, definitions = parse_syntax_bnf(
-            input_path, args.metagrammar.resolve(), args.antlr_jar.resolve(),
+            input_path, metagrammar, antlr_jar,
             debug=args.debug
         )
         converter = GrammarConverter(
@@ -446,16 +468,26 @@ def main(argv=None) -> int:
         )
         output_grammar_text: str = converter.convert(debug=args.debug)
 
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(output_grammar_text, encoding="utf-8")
-    except (ConversionError, OSError, subprocess.CalledProcessError) as error:
+        factoring_summary = ""
+        if args.factor:
+            with tempfile.TemporaryDirectory(prefix="bnf2antlr-factor-") as temporary:
+                baseline = Path(temporary) / output_path.name
+                baseline.write_text(output_grammar_text, encoding="utf-8")
+                count = postprocessor.factor(
+                    baseline, output_path, antlr_jar, verifier_jar, log=args.proof_log
+                )
+            factoring_summary = f" {count} EPFL-verified rewrite(s), with identical lexer and tokens."
+        else:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(output_grammar_text, encoding="utf-8")
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
     counts = Counter(d.separator for d in definitions)
     parser_rules = counts['::='] + bool(converter.lower_word_wrapper_name)
     print(f"Wrote {output_path} ({parser_rules} parser rules, {counts['::-']} tokens, "
-          f"{counts[':::']} macros, {counts[':==']} semantic restrictions).")
+          f"{counts[':::']} macros, {counts[':==']} semantic restrictions).{factoring_summary}")
     return 0
 
 
