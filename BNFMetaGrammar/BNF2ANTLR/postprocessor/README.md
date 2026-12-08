@@ -77,7 +77,7 @@ shape and error diagnostics can change.
 ## Replay the checked-in grammar
 
 The checked-in [optimized grammar](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.g4)
-has 80 verified edits in its [proof log](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl).
+has 79 verified edits in its [proof log](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl).
 Generate a baseline under the same grammar name so ANTLR embeds the same
 class and file names in both lexers.
 

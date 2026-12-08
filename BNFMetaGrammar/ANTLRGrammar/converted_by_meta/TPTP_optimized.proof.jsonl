@@ -42,7 +42,6 @@
 {"rule": "txf_tuple", "dependencies": [], "recursive": false, "alternatives": [["'['", [[["']'"], ["tff_arguments", "']'"]], ""]]]}
 {"rule": "tff_top_level_type", "dependencies": ["tff_mapping_type", "tff_non_atomic_type", "tff_unitary_type"], "recursive": false, "alternatives": [["tff_atomic_type", [[["Arrow", "tff_atomic_type"]], "?"]], ["'('", "tff_xprod_type", "')'", "Arrow", "tff_atomic_type"], ["tf1_quantified_type"], ["'('", "tff_non_atomic_type", "')'"]]}
 {"rule": "tff_top_level_type", "dependencies": [], "recursive": false, "alternatives": [["tff_atomic_type", [[["Arrow", "tff_atomic_type"]], "?"]], ["'('", [[["tff_xprod_type", "')'", "Arrow", "tff_atomic_type"], ["tff_non_atomic_type", "')'"]], ""]], ["tf1_quantified_type"]]}
-{"rule": "tff_monotype", "dependencies": ["tff_mapping_type", "tff_unitary_type"], "recursive": false, "alternatives": [["tff_atomic_type", [[["Arrow", "tff_atomic_type"]], "?"]], ["'('", "tff_xprod_type", "')'", "Arrow", "tff_atomic_type"], ["tf1_quantified_type"]]}
 {"rule": "tff_atomic_type", "dependencies": ["type_constant"], "recursive": false, "alternatives": [["type_functor", [[["'('", "tff_type_arguments", "')'"]], "?"]], ["defined_type"], ["variable"], ["'('", "tff_atomic_type", "')'"], ["txf_tuple_type"]]}
 {"rule": "tff_type_arguments", "dependencies": [], "recursive": false, "alternatives": [["tff_atomic_type", [[["','", "tff_type_arguments"]], "?"]]]}
 {"rule": "tff_xprod_type", "dependencies": [], "recursive": true, "alternatives": [["tff_unitary_type", [[["Star", "tff_atomic_type"]], "+"]]]}
