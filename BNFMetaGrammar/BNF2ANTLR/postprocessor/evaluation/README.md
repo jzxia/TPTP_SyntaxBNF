@@ -42,8 +42,9 @@ simplification first, with a budgeted fallback. The experiment covered these six
 [Pinned EPFL implementation](https://github.com/epfl-lara/GrammarComparison/blob/8a1188a8d709b2b9a4e9390489b258d0287a0519/src/main/scala/grammarcomp/equivalence/EquivalenceVerifier.scala)
 
 The `thf_formula` proposal moves the first use of `':'` ahead of `'&'`, `'@'`, `'['`, and `']'`.
-ANTLR assigns implicit token IDs in that order, so the lexer guard skips the
-candidate before EPFL. [Postprocessor checks](../README.md#what-the-checks-cover)
+ANTLR assigns implicit token IDs in that order, so the previous check skipped the candidate
+before EPFL. The current postprocessor compares tokenization up to numeric IDs, and the
+rewrite passes EPFL in the current pipeline. [Postprocessor checks](../README.md#what-the-checks-cover)
 
 ## Grammar inspection and candidate rewrites
 

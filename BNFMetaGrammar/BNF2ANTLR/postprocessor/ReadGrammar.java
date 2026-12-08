@@ -1,15 +1,26 @@
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.StringJoiner;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.antlr.runtime.CommonToken;
+import org.antlr.runtime.Token;
 import org.antlr.v4.Tool;
+import org.antlr.v4.misc.CharSupport;
 import org.antlr.v4.parse.ANTLRParser;
 import org.antlr.v4.tool.ast.AltAST;
 import org.antlr.v4.tool.ast.GrammarAST;
 import org.antlr.v4.tool.ast.GrammarRootAST;
 import org.antlr.v4.tool.ast.QuantifierAST;
 
-/** Exports parser alternatives and source ranges from the ANTLR tool's grammar AST. */
+/** Exports parser source ranges or a lexer signature independent of token numbering. */
 class ReadGrammar {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         Tool tool = new Tool(new String[] {"-encoding", "UTF-8"});
         GrammarRootAST root = tool.parseGrammar(args[0]);
         if (root == null || root.hasErrors || tool.getNumErrors() != 0) {
@@ -19,6 +30,11 @@ class ReadGrammar {
                 && root.getChild(1).getType() == ANTLRParser.RULES, root);
 
         GrammarAST rules = (GrammarAST) root.getChild(1);
+        if (args.length == 2) {
+            lexerSignature(root, rules, Path.of(args[1]));
+            return;
+        }
+
         for (GrammarAST rule : rules.getChildrenAsArray()) {
             GrammarAST name = (GrammarAST) rule.getChild(0);
             if (name.getType() == ANTLRParser.TOKEN_REF) {
@@ -39,6 +55,81 @@ class ReadGrammar {
             System.out.printf("%s\t%d\t%d\t%b\t%s%n", name.getText(), start.getStartIndex(),
                     stop.getStopIndex() + 1, hasComment, alternatives((GrammarAST) rule.getChild(1)));
         }
+    }
+
+    private static void lexerSignature(GrammarRootAST root, GrammarAST rules, Path vocabulary)
+            throws IOException {
+        List<List<String>> explicitRules = new ArrayList<>();
+        Set<String> explicitNames = new HashSet<>();
+        boolean usesTokenNumbers = false;
+        for (GrammarAST rule : rules.getChildrenAsArray()) {
+            var name = rule.getChild(0);
+            if (name.getType() != ANTLRParser.TOKEN_REF) {
+                continue;
+            }
+            explicitNames.add(name.getText());
+            // Custom code can inspect or assign numeric token IDs.
+            usesTokenNumbers |= !rule.getNodesWithType(ANTLRParser.ACTION).isEmpty()
+                    || !rule.getNodesWithType(ANTLRParser.SEMPRED).isEmpty();
+            for (GrammarAST command : rule.getNodesWithType(ANTLRParser.LEXER_ACTION_CALL)) {
+                if (command.getChild(0).getText().equals("type")) {
+                    var argument = command.getChild(1);
+                    usesTokenNumbers |= argument.getType() == ANTLRParser.INT
+                            || argument.getText().matches("T__[0-9]+");
+                }
+            }
+            List<String> ruleTokens = new ArrayList<>();
+            for (int i = rule.getTokenStartIndex(); i <= rule.getTokenStopIndex(); i++) {
+                Token token = root.tokenStream.get(i);
+                if (token.getChannel() == Token.DEFAULT_CHANNEL) {
+                    ruleTokens.add(quote(token.getText()));
+                }
+            }
+            explicitRules.add(ruleTokens);
+        }
+
+        List<String> entries = Files.readAllLines(vocabulary);
+        var aliasesById = new TreeMap<Integer, List<String>>();
+        for (String line : entries) {
+            int delimiter = line.lastIndexOf('=');
+            var aliases = aliasesById.computeIfAbsent(Integer.parseInt(line.substring(delimiter + 1)),
+                    ignored -> new ArrayList<>());
+            aliases.add(line.substring(0, delimiter));
+        }
+
+        Set<String> syntheticNames = aliasesById.values().stream().flatMap(List::stream)
+                .filter(name -> name.matches("T__[0-9]+") && !explicitNames.contains(name))
+                .collect(Collectors.toSet());
+        List<String> aliasGroups = new ArrayList<>();
+        List<String> implicitLiterals = new ArrayList<>();
+        var literalPriority = new TreeMap<String, List<String>>();
+        for (List<String> aliases : aliasesById.values()) {
+            boolean implicit = aliases.removeIf(syntheticNames::contains);
+            aliasGroups.add(aliases.stream().sorted().map(ReadGrammar::quote).toList().toString());
+            if (implicit) {
+                for (String literal : aliases) {
+                    if (literal.startsWith("'")) {
+                        String decoded = CharSupport.getStringFromGrammarStringLiteral(literal);
+                        String quoted = quote(literal);
+                        implicitLiterals.add(quoted);
+                        literalPriority.computeIfAbsent(decoded, ignored -> new ArrayList<>()).add(quoted);
+                    }
+                }
+            }
+        }
+        for (GrammarAST ref : rules.getNodesWithType(ANTLRParser.TOKEN_REF)) {
+            usesTokenNumbers |= syntheticNames.contains(ref.getText());
+        }
+
+        // ANTLR places implicit literal rules first. These case-sensitive
+        // strings can tie only when their decoded spelling is identical.
+        var fixedOrders = usesTokenNumbers ? List.of(implicitLiterals)
+                : literalPriority.values().stream().filter(group -> group.size() > 1).toList();
+        System.out.println(fixedOrders);
+        aliasGroups.sort(String::compareTo);
+        System.out.println(usesTokenNumbers ? entries.stream().sorted().map(ReadGrammar::quote).toList()
+                : aliasGroups);
+        System.out.println(explicitRules);
     }
 
     private static String alternatives(GrammarAST block) {

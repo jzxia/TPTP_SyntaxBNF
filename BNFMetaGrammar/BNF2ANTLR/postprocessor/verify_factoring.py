@@ -69,8 +69,9 @@ def verify(baseline_p: Path, factored_p: Path, log_p: Path,
         }
         verifier = factor.Verifier.from_jar(verifier_jar, tmp, timeout)
         expected_grammar, count = replay(baseline_grammar, log_p, verifier)
-        factor.check_output(antlr_jar, tmp_factored, reader, expected_grammar,
-                            *factor.lexer_artifacts(antlr_jar, tmp_baseline))
+        baseline_artifacts = factor.lexer_artifacts(antlr_jar, tmp_baseline)
+        factor.check_output(antlr_jar, tmp_factored, reader, expected_grammar, baseline_artifacts,
+                            factor.lexer_signature(reader, tmp_baseline))
     return count, len(verifier.proofs)
 
 
@@ -93,7 +94,7 @@ def main():
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Verification failed: {error}\n')
     print(f'Verified {count} edits with EPFL ({comparisons} distinct comparisons). '
-          'The output grammar matches the replay and ANTLR generated identical lexer and tokens.')
+          'The output grammar matches the replay and ANTLR tokenization is equivalent.')
 
 
 if __name__ == '__main__':

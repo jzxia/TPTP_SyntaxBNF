@@ -96,15 +96,18 @@ def lexer_artifacts(jar, path):
             (generated / (path.stem + '.tokens')).read_bytes())
 
 
-def check_output(jar, path, reader, expected, baseline_lexer, baseline_tokens):
+def lexer_signature(reader, path):
+    vocabulary = path.parent / 'generated' / f'{path.stem}.tokens'
+    return run([*reader, str(path), str(vocabulary)])
+
+
+def check_output(jar, path, reader, expected, baseline_artifacts, baseline_signature):
     observed = {name: rule.alternatives for name, rule in read_rules(reader, path).items()}
     if observed != expected:
         raise RuntimeError('The output grammar does not match the verified rule structure')
-    lexer, tokens = lexer_artifacts(jar, path)
-    if baseline_lexer != lexer:
-        raise RuntimeError('ANTLR generated a different lexer, including implicit tokens')
-    if baseline_tokens != tokens:
-        raise RuntimeError('ANTLR generated a different token vocabulary')
+    if (lexer_artifacts(jar, path) != baseline_artifacts
+            and lexer_signature(reader, path) != baseline_signature):
+        raise RuntimeError('ANTLR lexer rules, token aliases or literal precedence changed')
 
 
 def render_sequence(sequence, atom_text=str, empty=''):
@@ -460,23 +463,14 @@ class Verifier:
         }.get(last_line[0] if last_line else '', 'unexpected verifier response')
 
 
-def implicit_literals(tokens):
-    entries = [line.rpartition('=') for line in tokens.decode('utf-8').splitlines()]
-    implicit_ids = {number for name, delimiter, number in entries
-                    if delimiter and name.startswith('T__') and name[3:].isdigit()}
-    return {name for name, delimiter, number in entries
-            if delimiter and name.startswith("'") and number in implicit_ids}
-
-
-def literal_order(grammar, implicit):
+def literal_order(grammar, literals):
     return distinct(atom for alternatives in grammar.values() for branch in alternatives
-                    for atom in references(branch) if atom in implicit)
+                    for atom in references(branch) if atom in literals)
 
 
-def factor_rules(rules, selected, verifier, *, implicit=None, edits=None):
+def factor_rules(rules, selected, verifier, *, whole_grammar=False, fixed_orders=(), edits=None):
     grammar = {name: rule.alternatives for name, rule in rules.items()}
-    whole_grammar = implicit is not None
-    original_order = literal_order(grammar, implicit) if whole_grammar else ()
+    fixed_literals = {literal for group in fixed_orders for literal in group}
     proof_count = 0
     for name, preferred in selected:
         if rules[name].has_comment:
@@ -496,8 +490,10 @@ def factor_rules(rules, selected, verifier, *, implicit=None, edits=None):
                     break
                 tried.add(attempt)
                 updated = grammar | {name: proposal.alternatives}
-                if whole_grammar and literal_order(updated, implicit) != original_order:
-                    verdict = 'implicit token order would change'
+                order = literal_order(updated, fixed_literals) if fixed_literals else ()
+                if any(tuple(literal for literal in order if literal in group) != group
+                       for group in fixed_orders):
+                    verdict = 'lexically significant literal order would change'
                 else:
                     verdict = verifier.check(name, grammar, updated, proposal, deadline=deadline)
                 print(f'{name}: {proposal.description} [{verdict}]', file=sys.stderr)
@@ -605,17 +601,20 @@ def factor(source, destination, jar, verifier_jar, specifications=(),
         before.write_bytes(original)
         reader = grammar_reader(jar, work)
         rules = read_rules(reader, before)
-        baseline_lexer, baseline_tokens = lexer_artifacts(jar, before)
+        baseline_artifacts = lexer_artifacts(jar, before)
+        baseline_signature = lexer_signature(reader, before)
+        # The signature starts with the implicit literals whose relative order matters.
+        fixed_orders = tuple(tuple(group) for group in json.loads(baseline_signature.splitlines()[0]))
         verifier = Verifier.from_jar(verifier_jar, work, timeout)
         edits = [] if log is not None else None
         grammar, count = factor_rules(
             rules, select_rules(specifications, rules), verifier,
-            implicit=None if specifications else implicit_literals(baseline_tokens),
+            whole_grammar=not specifications, fixed_orders=fixed_orders if not specifications else (),
             edits=edits,
         )
         output = render_edits(original, rules, grammar)
         after.write_bytes(output)
-        check_output(jar, after, reader, grammar, baseline_lexer, baseline_tokens)
+        check_output(jar, after, reader, grammar, baseline_artifacts, baseline_signature)
 
     outputs = [] if log is None else [(log, proof_log(edits))]
     publish([*outputs, (destination, output)])
@@ -643,7 +642,7 @@ def main():
                        log=args.proof_log)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Factoring failed: {error}\n')
-    print(f'Wrote {args.output} with {count} EPFL-verified rewrite(s) and identical lexer and tokens.')
+    print(f'Wrote {args.output} with {count} EPFL-verified rewrite(s) and equivalent tokenization.')
 
 
 if __name__ == '__main__':

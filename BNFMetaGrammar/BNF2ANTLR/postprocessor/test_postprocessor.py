@@ -106,29 +106,50 @@ class FactoringTests(unittest.TestCase):
         verifier.check.assert_called_once()
         self.assertEqual(({'entry': body}, 0), (updated, count))
 
-    def test_implicit_token_renumbering_leaves_existing_output(self):
+    def test_focused_pass_and_replay_allow_implicit_token_renumbering(self):
         before, after = self.grammar(
             "entry : 'a' 'x' EOF | 'b' 'y' EOF | 'a' 'z' EOF;\n"
             "WS : [ \\t]+ -> skip;\n"
         )
-        after.parent.mkdir()
-        after.write_bytes(b'existing output')
-        with self.assertRaisesRegex(RuntimeError, 'different lexer'):
-            factor(before, after, ANTLR_JAR, verifier_jar(), ['entry'], 15)
-        self.assertEqual(b'existing output', after.read_bytes())
+        log = self.directory / 'renumbering.jsonl'
+        self.assertEqual(1, factor(before, after, ANTLR_JAR, verifier_jar(), ['entry'], 15, log=log))
+        self.assertIn("'a' ('x' EOF | 'z' EOF)", after.read_text())
+        self.assertEqual((1, 1), verify(before, after, log, ANTLR_JAR, verifier_jar(), 15))
 
-    def test_default_scans_all_rules_and_skips_token_renumbering(self):
+    def test_default_scans_all_rules_and_allows_implicit_token_renumbering(self):
         before, after = self.grammar(
             "entry : fof_arguments extra risky EOF;\n"
             "fof_arguments : 'p' 'q' | 'p';\n"
             "extra : 'u' 'v' | 'u';\n"
             "risky : 'a' 'x' | 'b' 'y' | 'a' 'z';\n"
         )
-        self.assertEqual(2, factor(before, after, ANTLR_JAR, verifier_jar(), [], 15))
+        self.assertEqual(3, factor(before, after, ANTLR_JAR, verifier_jar(), [], 15))
         text = after.read_text()
         self.assertIn("fof_arguments\n    : 'p' ('q')?", text)
         self.assertIn("extra\n    : 'u' ('v')?", text)
-        self.assertIn("risky : 'a' 'x' | 'b' 'y' | 'a' 'z';", text)
+        self.assertIn("risky\n    : 'a' ('x' | 'z')", text)
+
+    def test_refuses_reordering_literals_that_match_the_same_text(self):
+        before, after = self.grammar(
+            "entry : 'q' 'x' EOF | 'A' EOF | 'q' '\\u0041' EOF;\n"
+            "WS : [ \\t]+ -> skip;\n"
+        )
+        jar = verifier_jar()
+        self.assertEqual(0, factor(before, after, ANTLR_JAR, jar))
+        self.assertEqual(before.read_bytes(), after.read_bytes())
+        with self.assertRaisesRegex(RuntimeError, 'literal precedence changed'):
+            factor(before, after, ANTLR_JAR, jar, ['entry'])
+        self.assertEqual(before.read_bytes(), after.read_bytes())
+
+    def test_replay_refuses_an_explicit_lexer_change(self):
+        before, after = self.grammar("entry : 'p' EOF;\nWS : [ \\t]+ -> skip;\n")
+        after.parent.mkdir()
+        after.write_text(before.read_text().replace('-> skip', '-> channel(HIDDEN)'),
+                         encoding='utf-8')
+        log = self.directory / 'no-parser-edits.jsonl'
+        log.write_bytes(proof_log([]))
+        with self.assertRaisesRegex(RuntimeError, 'ANTLR lexer rules'):
+            verify(before, after, log, ANTLR_JAR, verifier_jar(), 15)
 
     def test_labeled_alternatives_are_rejected_before_rewriting(self):
         before, after = self.grammar(

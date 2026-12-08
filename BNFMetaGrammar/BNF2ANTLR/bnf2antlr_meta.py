@@ -476,7 +476,7 @@ def main(argv=None) -> int:
                 count = postprocessor.factor(
                     baseline, output_path, antlr_jar, verifier_jar, log=args.proof_log
                 )
-            factoring_summary = f" {count} EPFL-verified rewrite(s), with identical lexer and tokens."
+            factoring_summary = f" {count} EPFL-verified rewrite(s), with equivalent tokenization."
         else:
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(output_grammar_text, encoding="utf-8")

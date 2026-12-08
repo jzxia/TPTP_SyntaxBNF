@@ -96,15 +96,26 @@ proof is skipped.
 
 Before publishing, the postprocessor reparses the output and compares the
 rule structure with the verified edits. It also compiles both grammars with
-ANTLR and compares the generated lexer and token vocabulary byte for byte,
-including implicit tokens from parser literals. Each output file is replaced
-atomically. Factoring preserves syntactic acceptance through EOF. Parse tree
-shape and error diagnostics can change.
+ANTLR to check that tokenization is equivalent. Numeric token IDs may change.
+The check compares the ordered explicit lexer rules and the groups of names
+and literals that share a token type. It preserves the relative priority of
+implicit literals that decode to the same text, and requires stable numbers
+when lexer code or grammar references can depend on them. Generate and use
+the lexer and parser as a pair from the same grammar.
+
+With this check the `thf_formula` rewrite passes EPFL. It moves the implicit
+`':'` token from ID 16 to ID 12 and shifts the IDs for `'&'`, `'@'`, `'['`,
+and `']'` by one. The regenerated JavaScript parser accepted 123 TPTP files
+and eight focused THF examples. The token streams agreed on token aliases,
+text, channels, and source positions after accounting for the new IDs.
+
+Each output file is replaced atomically. Factoring preserves syntactic
+acceptance through EOF. Parse tree shape and error diagnostics can change.
 
 ## Replay the checked-in grammar
 
 The checked-in [optimized grammar](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.g4)
-has 86 verified edits in its [proof log](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl).
+has 87 verified edits in its [proof log](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl).
 Generate a baseline under the same grammar name so ANTLR embeds the same
 class and file names in both lexers.
 

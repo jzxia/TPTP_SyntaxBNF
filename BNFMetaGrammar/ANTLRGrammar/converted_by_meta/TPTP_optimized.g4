@@ -62,8 +62,10 @@ formula_role
 
 thf_formula
     : thf_logic_formula
-    | thf_atom_typing
-    | thf_subtype
+    | typeable_atom (':' thf_top_level_type | subtype_sign atomic_type)
+    | '(' thf_atom_typing ')'
+    | defined_constant subtype_sign atomic_type
+    | system_type subtype_sign atomic_type
     ;
 
 thf_logic_formula
