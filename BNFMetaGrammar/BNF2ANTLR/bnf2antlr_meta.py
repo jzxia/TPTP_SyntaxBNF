@@ -486,7 +486,10 @@ def main(argv=None) -> int:
 
     counts = Counter(d.separator for d in definitions)
     parser_rules = counts['::='] + bool(converter.lower_word_wrapper_name)
-    print(f"Wrote {output_path} ({parser_rules} parser rules, {counts['::-']} tokens, "
+    rule_summary = f"{parser_rules} parser rules"
+    if args.factor:
+        rule_summary += " before optimization"
+    print(f"Wrote {output_path} ({rule_summary}, {counts['::-']} tokens, "
           f"{counts[':::']} macros, {counts[':==']} semantic restrictions).{factoring_summary}")
     return 0
 

@@ -87,6 +87,46 @@ class FactoringTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'does not match the verified rule structure'):
             verify(before, after, log, ANTLR_JAR, verifier_jar(), 15)
 
+    def test_comments_unreachable_rules_after_a_focused_rewrite(self):
+        before, after = self.grammar(
+            "// A Unicode comment 🐾\n"
+            "tptp_file : (choice live)* EOF; dead : live dead_again; live : ID;\n"
+            "dead_again\n    : live dead\n    | live /* keep this remark */\n    ;\n"
+            "choice : helper 'x' | item 'y';\n"
+            "helper : item;\n"
+            "item : 'a';\n"
+            "ID : [a-z]+;\nWS : [ \\t]+ -> skip;\n"
+        )
+        before.write_bytes(before.read_bytes().replace(b'\n', b'\r\n'))
+        log = self.directory / 'reachability.jsonl'
+        jar = verifier_jar()
+        self.assertEqual(1, factor(before, after, ANTLR_JAR, jar, ['choice=item'], log=log))
+        self.assertEqual((1, 1), verify(before, after, log, ANTLR_JAR, jar, 15))
+        text = after.read_text(encoding='utf-8')
+        remark = '// Unreachable from tptp_file after optimization.\n'
+        self.assertEqual(3, text.count(remark))
+        self.assertIn(remark + '// helper : item;\n', text)
+        self.assertIn(remark + '// dead : live dead_again;\n live : ID;', text)
+        self.assertIn(remark + '// dead_again\n//     : live dead\n'
+                      '//     | live /* keep this remark */\n//     ;', text)
+        self.assertIn("choice\n    : item ('x' | 'y')", text)
+        self.assertIn("item : 'a';", text)
+        self.assertNotIn(b'\n', after.read_bytes().replace(b'\r\n', b''))
+
+    def test_pruning_preserves_implicit_lexer_literals_and_their_priority(self):
+        before, after = self.grammar(
+            "dead : 'reserved' | '\\u0041';\n"
+            "tptp_file : (ID | 'A' | '\\u0041') EOF;\n"
+            "ID : [a-z]+;\n"
+        )
+        log = self.directory / 'lexer-literals.jsonl'
+        jar = verifier_jar()
+        self.assertEqual(0, factor(before, after, ANTLR_JAR, jar, log=log))
+        self.assertEqual((0, 0), verify(before, after, log, ANTLR_JAR, jar, 15))
+        text = after.read_text(encoding='utf-8')
+        self.assertIn("// dead : 'reserved' | '\\u0041';", text)
+        self.assertIn("T__0 : 'reserved' ;\nT__1 : '\\u0041' ;\nT__2 : 'A' ;\n", text)
+
     def test_dropping_empty_alternative_fails_epfl(self):
         bridge = Verifier(['java', '-cp', str(verifier_jar()), 'VerifyRewrite'], self.directory, 15)
         before = {'entry': ((), ("'x'",))}

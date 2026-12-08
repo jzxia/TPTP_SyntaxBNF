@@ -103,15 +103,18 @@ class ReadGrammar {
         List<String> aliasGroups = new ArrayList<>();
         List<String> implicitLiterals = new ArrayList<>();
         var literalPriority = new TreeMap<String, List<String>>();
+        var implicitRules = new ArrayList<List<String>>();
         for (List<String> aliases : aliasesById.values()) {
-            boolean implicit = aliases.removeIf(syntheticNames::contains);
+            String implicitName = aliases.stream().filter(syntheticNames::contains).findFirst().orElse(null);
+            aliases.removeIf(syntheticNames::contains);
             aliasGroups.add(aliases.stream().sorted().map(ReadGrammar::quote).toList().toString());
-            if (implicit) {
+            if (implicitName != null) {
                 for (String literal : aliases) {
                     if (literal.startsWith("'")) {
                         String decoded = CharSupport.getStringFromGrammarStringLiteral(literal);
                         String quoted = quote(literal);
                         implicitLiterals.add(quoted);
+                        implicitRules.add(List.of(quote(implicitName), quoted));
                         literalPriority.computeIfAbsent(decoded, ignored -> new ArrayList<>()).add(quoted);
                     }
                 }
@@ -130,6 +133,11 @@ class ReadGrammar {
         System.out.println(usesTokenNumbers ? entries.stream().sorted().map(ReadGrammar::quote).toList()
                 : aliasGroups);
         System.out.println(explicitRules);
+        // If pruning would change the lexer, these rules can be declared explicitly
+        // before the original rules to reproduce ANTLR's implicit rules in order.
+        var firstRule = (GrammarAST) rules.getChild(0);
+        var firstToken = (CommonToken) root.tokenStream.get(firstRule.getTokenStartIndex());
+        System.out.printf("[%d, %s]%n", firstToken.getStartIndex(), implicitRules);
     }
 
     private static String alternatives(GrammarAST block) {

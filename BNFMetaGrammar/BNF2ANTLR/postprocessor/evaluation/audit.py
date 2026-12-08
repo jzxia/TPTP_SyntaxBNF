@@ -72,7 +72,10 @@ def audit(baseline, attempts, accepted_log):
                            {f"atom_{i}": atom for atom, i in token_names.items()},
             }
         rejected.append(record)
-    if factor.proof_log(accepted) != accepted_log.read_bytes():
+    recorded = accepted_log.read_bytes()
+    header = json.loads(recorded.splitlines()[0])
+    prune_unreachable = header == {"version": 2} and factor.ENTRY_RULE in grammar
+    if factor.proof_log(accepted, prune_unreachable=prune_unreachable) != recorded:
         raise ValueError("Accepted attempts did not reproduce the proof log")
     return rejected
 

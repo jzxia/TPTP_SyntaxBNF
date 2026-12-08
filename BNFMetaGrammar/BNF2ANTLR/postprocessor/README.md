@@ -32,6 +32,12 @@ Every repetition introduced by these strategies must consume input. For
 recursive rewrites, the proof compares the recursive rule directly with the
 loop and treats unchanged element and separator rules as shared symbols.
 
+After the rewrites, the postprocessor follows parser rule references from
+`tptp_file` and comments out each unreachable parser rule in place. This
+also applies to focused scans. When pruning would drop an implicit token
+or change its priority, the postprocessor declares the implicit literals as
+lexer rules to preserve tokenization.
+
 ## Current TPTP run
 
 The default whole-grammar pass on `SyntaxBNF-v10.0.0.2` produced the
@@ -49,7 +55,8 @@ A rule can receive several accepted edits.
 The right-recursive rewrites cover 14 comma-separated lists and the THF
 mapping-type chain. They replace earlier prefix-only edits on those same
 rules. The new CNF disjunction loop accounts for the one additional edit
-in the proof log.
+in the proof log. The final pass comments out 43 unreachable parser rules,
+leaving 187 active.
 
 ### VS Code syntax checks
 
@@ -111,7 +118,7 @@ python3 "$postprocessor/factor.py" \
 ```
 
 The default pass scans parser rules in source order and can revisit a rule
-when an edit exposes another prefix. To focus on specific rules, repeat
+when an edit exposes another rewrite. To focus on specific rules, repeat
 `--rule RULE` or use `--rule RULE=PREFIX` with a parser rule as the prefix.
 `--proof-timeout` sets the per-comparison budget (eight seconds by default).
 During a whole-grammar pass, proposals for a rule share that budget plus
@@ -144,7 +151,7 @@ proof logs. [Original comparison inputs](evaluation/rejected.json)
 The grammar reader uses ANTLR's own AST. It supports the parser syntax
 emitted by the converter and rejects constructs such as grammar imports,
 parser actions, semantic predicates, and labeled alternatives. Rules with
-comments in their bodies are skipped to preserve the comments.
+comments in their bodies are skipped during rewriting to preserve the comments.
 
 ## What the checks cover
 
@@ -189,8 +196,10 @@ python3 "$postprocessor/verify_factoring.py" \
   BNFMetaGrammar/ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl
 ```
 
-Replay checks the recorded edits in order, then checks the final grammar
-and lexer artifacts. It exits with an error if a proof fails, times out,
+Replay checks the recorded edits in order. Version 2 proof logs also replay
+the reachability pass before checking the final grammar and lexer artifacts.
+Replay still accepts version 1 logs for grammars without the pass.
+It exits with an error if a proof fails, times out,
 or returns an inconclusive result. Its default per-comparison budget is
 30 seconds.
 

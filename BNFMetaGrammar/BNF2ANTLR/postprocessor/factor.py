@@ -19,6 +19,7 @@ REPO = HERE.parents[2]
 ANTLR_JAR = REPO / 'ANTLRParsers/antlr-4.13.2-complete.jar'
 VERIFIER_JAR_ENV = 'BNF2ANTLR_EPFL_JAR'
 DEFAULT_PROOF_TIMEOUT = 8
+ENTRY_RULE = 'tptp_file'
 
 
 MAX_DEPTH = 7
@@ -39,6 +40,13 @@ class Rule:
     start: int
     end: int
     has_comment: bool
+
+
+@dataclass(frozen=True)
+class LexerDetails:
+    signature: tuple[bytes, ...]
+    first_rule_start: int
+    implicit_rules: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -96,9 +104,12 @@ def lexer_artifacts(jar, path):
             (generated / (path.stem + '.tokens')).read_bytes())
 
 
-def lexer_signature(reader, path):
+def read_lexer_details(reader, path):
     vocabulary = path.parent / 'generated' / f'{path.stem}.tokens'
-    return run([*reader, str(path), str(vocabulary)])
+    *signature, metadata = run([*reader, str(path), str(vocabulary)]).splitlines()
+    first_rule_start, rules = json.loads(metadata)
+    return LexerDetails(tuple(signature), first_rule_start,
+                        tuple((name, literal) for name, literal in rules))
 
 
 def check_output(jar, path, reader, expected, baseline_artifacts, baseline_signature):
@@ -106,7 +117,7 @@ def check_output(jar, path, reader, expected, baseline_artifacts, baseline_signa
     if observed != expected:
         raise RuntimeError('The output grammar does not match the verified rule structure')
     if (lexer_artifacts(jar, path) != baseline_artifacts
-            and lexer_signature(reader, path) != baseline_signature):
+            and read_lexer_details(reader, path).signature != baseline_signature):
         raise RuntimeError('ANTLR lexer rules, token aliases or literal precedence changed')
 
 
@@ -245,6 +256,21 @@ def references(sequence):
                 yield from references(branch)
         else:
             yield atom
+
+
+def reachable_parser_rules(grammar):
+    if ENTRY_RULE not in grammar:
+        return grammar
+    reachable = set()
+    pending = [ENTRY_RULE]
+    while pending:
+        name = pending.pop()
+        if name in reachable:
+            continue
+        reachable.add(name)
+        for branch in grammar[name]:
+            pending.extend(atom for atom in references(branch) if atom in grammar)
+    return {name: body for name, body in grammar.items() if name in reachable}
 
 
 def head_references(alternatives, grammar):
@@ -502,6 +528,11 @@ def literal_order(grammar, literals):
                     for atom in references(branch) if atom in literals)
 
 
+def preserves_literal_order(order, fixed_orders):
+    return all(tuple(literal for literal in order if literal in group) == group
+               for group in fixed_orders)
+
+
 def factor_rules(rules, selected, verifier, *, whole_grammar=False, fixed_orders=(), edits=None):
     grammar = {name: rule.alternatives for name, rule in rules.items()}
     fixed_literals = {literal for group in fixed_orders for literal in group}
@@ -525,8 +556,7 @@ def factor_rules(rules, selected, verifier, *, whole_grammar=False, fixed_orders
                 tried.add(attempt)
                 updated = grammar | {name: proposal.alternatives}
                 order = literal_order(updated, fixed_literals) if fixed_literals else ()
-                if any(tuple(literal for literal in order if literal in group) != group
-                       for group in fixed_orders):
+                if not preserves_literal_order(order, fixed_orders):
                     verdict = 'lexically significant literal order would change'
                 else:
                     verdict = verifier.check(name, grammar, updated, proposal, deadline=deadline)
@@ -543,14 +573,40 @@ def factor_rules(rules, selected, verifier, *, whole_grammar=False, fixed_orders
     return grammar, proof_count
 
 
-def render_edits(original, rules, updated):
+def render_edits(original, rules, updated, reachable, baseline_lexer, fixed_orders):
     # The ANTLR tool's source ranges count UTF-16 code units.
     source = original.decode('utf-8').encode('utf-16-le')
     newline = '\r\n' if b'\r\n' in original else '\n'
     for name, span in reversed(tuple(rules.items())):
+        if name in reachable and span.alternatives == updated[name]:
+            continue
+        start, end = 2 * span.start, 2 * span.end
+        prefix, suffix = source[:start], source[end:]
         if span.alternatives != updated[name]:
-            body = render_rule(name, updated[name]).replace('\n', newline).encode('utf-16-le')
-            source = source[:2 * span.start] + body + source[2 * span.end:]
+            body = render_rule(name, updated[name]).replace('\n', newline)
+        else:
+            body = source[start:end].decode('utf-16-le')
+        if name not in reachable:
+            body = ''.join('// ' + line if line.strip() else line
+                           for line in body.splitlines(keepends=True))
+            body = f'// Unreachable from {ENTRY_RULE} after optimization.' + newline + body
+            # Keep any other declaration or text on the same source line active.
+            previous_line = prefix.decode('utf-16-le').rsplit('\n', 1)[-1].rsplit('\r', 1)[-1]
+            if previous_line.strip():
+                body = newline + body
+            if suffix and not suffix.startswith((b'\n\x00', b'\r\x00')):
+                body += newline
+        source = prefix + body.encode('utf-16-le') + suffix
+
+    if reachable.keys() != updated.keys():
+        implicit_literals = {literal for _, literal in baseline_lexer.implicit_rules}
+        order = literal_order(reachable, implicit_literals)
+        if len(order) != len(implicit_literals) or not preserves_literal_order(order, fixed_orders):
+            # Preserve implicit tokens and their priorities even if the parser no longer uses them.
+            position = 2 * baseline_lexer.first_rule_start
+            lines = [f'{name} : {literal} ;' for name, literal in baseline_lexer.implicit_rules]
+            declarations = newline.join(['', '// Lexer literals retained after pruning.', *lines, ''])
+            source = source[:position] + declarations.encode('utf-16-le') + source[position:]
     return source.decode('utf-16-le').encode('utf-8')
 
 
@@ -570,8 +626,8 @@ def encode_group(group):
     return group.alternatives, group.quantifier
 
 
-def proof_log(edits):
-    lines = [json.dumps({'version': 1})]
+def proof_log(edits, *, prune_unreachable=False):
+    lines = [json.dumps({'version': 2 if prune_unreachable else 1})]
     for name, rewrite in edits:
         lines.append(json.dumps({
             'rule': name,
@@ -636,9 +692,9 @@ def factor(source, destination, jar, verifier_jar, specifications=(),
         reader = grammar_reader(jar, work)
         rules = read_rules(reader, before)
         baseline_artifacts = lexer_artifacts(jar, before)
-        baseline_signature = lexer_signature(reader, before)
+        baseline_lexer = read_lexer_details(reader, before)
         # The signature starts with the implicit literals whose relative order matters.
-        fixed_orders = tuple(tuple(group) for group in json.loads(baseline_signature.splitlines()[0]))
+        fixed_orders = tuple(tuple(group) for group in json.loads(baseline_lexer.signature[0]))
         verifier = Verifier.from_jar(verifier_jar, work, timeout)
         edits = [] if log is not None else None
         grammar, count = factor_rules(
@@ -646,11 +702,14 @@ def factor(source, destination, jar, verifier_jar, specifications=(),
             whole_grammar=not specifications, fixed_orders=fixed_orders if not specifications else (),
             edits=edits,
         )
-        output = render_edits(original, rules, grammar)
+        reachable = reachable_parser_rules(grammar)
+        output = render_edits(original, rules, grammar, reachable, baseline_lexer, fixed_orders)
         after.write_bytes(output)
-        check_output(jar, after, reader, grammar, baseline_artifacts, baseline_signature)
+        check_output(jar, after, reader, reachable, baseline_artifacts, baseline_lexer.signature)
 
-    outputs = [] if log is None else [(log, proof_log(edits))]
+    outputs = []
+    if log is not None:
+        outputs.append((log, proof_log(edits, prune_unreachable=ENTRY_RULE in grammar)))
     publish([*outputs, (destination, output)])
     return count
 

@@ -20,7 +20,8 @@ def replay(grammar: dict[str, tuple], log: Path, verifier: factor.Verifier):
                for atom in factor.references(branch)}
     count = 0
     with log.open(encoding='utf-8') as stream:
-        if json.loads(stream.readline()) != {'version': 1}:
+        header = json.loads(stream.readline())
+        if header not in ({'version': 1}, {'version': 2}):
             raise ValueError('Unsupported proof log version')
         for count, line in enumerate(stream, 1):
             try:
@@ -48,6 +49,8 @@ def replay(grammar: dict[str, tuple], log: Path, verifier: factor.Verifier):
             if verdict != 'equivalent':
                 raise RuntimeError(f'EPFL did not prove edit {count} of {name} ({verdict})')
             grammar = updated
+    if header['version'] == 2:
+        grammar = factor.reachable_parser_rules(grammar)
     return grammar, count
 
 
@@ -71,7 +74,7 @@ def verify(baseline_p: Path, factored_p: Path, log_p: Path,
         expected_grammar, count = replay(baseline_grammar, log_p, verifier)
         baseline_artifacts = factor.lexer_artifacts(antlr_jar, tmp_baseline)
         factor.check_output(antlr_jar, tmp_factored, reader, expected_grammar, baseline_artifacts,
-                            factor.lexer_signature(reader, tmp_baseline))
+                            factor.read_lexer_details(reader, tmp_baseline).signature)
     return count, len(verifier.proofs)
 
 
