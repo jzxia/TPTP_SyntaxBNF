@@ -79,6 +79,10 @@ covered by the prefix rewrites in the generic pass.
 Use Git, Bash, Scala CLI, and JDK 17 or later. From the repository root, build
 the bridge against the pinned GrammarComparison revision.
 
+The verifier JAR includes GrammarComparison's MIT license and the other
+bundled dependencies' license notices. The source and paper are credited in
+the [third-party notices](../../third-party/THIRD_PARTY_NOTICES.md).
+
 ```sh
 work=$(mktemp -d)
 postprocessor=BNFMetaGrammar/BNF2ANTLR/postprocessor

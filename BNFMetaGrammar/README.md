@@ -280,3 +280,8 @@ Set `BNF2ANTLR_EPFL_JAR` to supply the verifier JAR through the environment.
 
 See the [postprocessor README](BNF2ANTLR/postprocessor/README.md) for verifier
 setup, standalone factoring, and proof replay.
+
+## Third-party acknowledgements and licenses
+
+See the [third-party notices](third-party/THIRD_PARTY_NOTICES.md) for
+GrammarComparison, ANTLR, and the other libraries used to build the verifier.

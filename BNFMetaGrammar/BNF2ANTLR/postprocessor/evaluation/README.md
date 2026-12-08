@@ -124,6 +124,10 @@ with a period, the same condition the accumulated buffer needs to complete a sta
 This preserves the existing completeness test and diagnostic checks. The guarded stage was
 used in the `live-*` runs.
 
+The patch includes context from the TPTP+ server at `4b12000`.
+[Extension source](https://github.com/TPTPWorld/VSCodeExtension)
+[TPTP+ MIT license](TPTPlus-LICENSE.txt)
+
 | File | Shipped | Raw | Automatic | Proposed |
 | --- | ---: | ---: | ---: | ---: |
 | `DAT334_19.p` | 0.21 s | 0.78 s | 0.21 s | 0.20 s |

@@ -17,5 +17,6 @@ scala-cli --power package --assembly --preamble=false --server=false \
     --dependency org.scala-lang.modules:scala-parser-combinators_2.12:1.1.2 \
     --dependency org.scala-lang.modules:scala-xml_2.12:2.3.0 \
     --jar "$repo/ANTLRParsers/antlr-4.13.2-complete.jar" \
+    --resource-dir "$repo/BNFMetaGrammar/third-party" \
     --main-class VerifyRewrite --output "$2" \
     "$epfl/src/main/scala" "$here/VerifyRewrite.scala"
