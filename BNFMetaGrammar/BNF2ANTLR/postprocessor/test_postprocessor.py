@@ -106,6 +106,25 @@ class FactoringTests(unittest.TestCase):
         verifier.check.assert_called_once()
         self.assertEqual(({'entry': body}, 0), (updated, count))
 
+    def test_converts_homogeneous_lists_to_consuming_loops(self):
+        before, after = self.grammar(
+            "entry : left_list right_list arrows factored_list EOF;\n"
+            "left_list : 'a' | left_list ',' 'a';\n"
+            "right_list : 'b' | 'b' ',' right_list;\n"
+            "arrows : 'c' '>' 'c' | 'c' '>' arrows;\n"
+            "factored_list : 'd' (',' factored_list)?;\n"
+            "WS : [ \\t]+ -> skip;\n"
+        )
+        log = self.directory / 'lists.jsonl'
+        jar = verifier_jar()
+        self.assertEqual(4, factor(before, after, ANTLR_JAR, jar, log=log))
+        text = after.read_text()
+        self.assertIn("left_list\n    : 'a' (',' 'a')*", text)
+        self.assertIn("right_list\n    : 'b' (',' 'b')*", text)
+        self.assertIn("arrows\n    : 'c' ('>' 'c')+", text)
+        self.assertIn("factored_list\n    : 'd' (',' 'd')*", text)
+        self.assertEqual(4, verify(before, after, log, ANTLR_JAR, jar, 15)[0])
+
     def test_focused_pass_and_replay_allow_implicit_token_renumbering(self):
         before, after = self.grammar(
             "entry : 'a' 'x' EOF | 'b' 'y' EOF | 'a' 'z' EOF;\n"

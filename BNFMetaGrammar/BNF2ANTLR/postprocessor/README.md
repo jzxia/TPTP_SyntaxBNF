@@ -1,10 +1,71 @@
-# Automatic ANTLR grammar factoring
+# Automatic ANTLR grammar optimization
 
-The postprocessor finds common parser prefixes in the combined ANTLR grammar
-emitted by `bnf2antlr_meta.py`. It factors explicit alternatives, exposes
-shared prefixes through rule calls, and can turn homogeneous left-recursive
-lists into repetitions. Each accepted edit requires an equivalence proof from
-EPFL GrammarComparison. The resulting grammar works with stock ANTLR 4.13.2.
+The postprocessor optimizes the parser rules in the combined ANTLR grammar
+emitted by `bnf2antlr_meta.py`. Each accepted rewrite requires an equivalence
+proof from EPFL GrammarComparison. The resulting grammar works with stock
+ANTLR 4.13.2.
+
+## Rewrite strategies
+
+- **Factor explicit prefixes.** Rewrite alternatives such as `A B | A C` as
+  `A (B | C)`. If one alternative ends at the common prefix, make the suffix
+  optional, as in `A | A B` becoming `A (B)?`. This also applies inside EBNF
+  groups and collapses duplicate alternatives with the same prefix.
+- **Factor prefixes shared through rule calls.** Expand leading rule calls
+  when they hide a common prefix. The postprocessor can also fold a complete
+  set of alternatives back into an existing named rule to expose that rule
+  as a prefix. The proof includes the definitions used in either direction.
+  This is how the pass factors the overlapping THF and TFF formula heads.
+- **Convert left-recursive lists and chains into loops.** Rewrite
+  `item | R sep item` in rule `R` as `item (sep item)*`, as in
+  `cnf_disjunction`. Use `+` when the base alternative already contains the
+  first repetition, as in the homogeneous connective chains.
+- **Convert right-recursive lists and chains into loops.** Rewrite
+  `item | item sep R` or `item (sep R)?` as `item (sep item)*`. For
+  `item sep item | item sep R`, use `item (sep item)+`, as in
+  `thf_mapping_type`. ANTLR can consume the list in one invocation of the
+  rule, which avoids stack growth with the length of a variable or argument
+  list. When building a type AST from the flattened mapping chain, associate
+  the arrows to the right.
+
+Every repetition introduced by these strategies must consume input. For
+recursive rewrites, the proof compares the recursive rule directly with the
+loop and treats unchanged element and separator rules as shared symbols.
+
+## Current TPTP run
+
+The default whole-grammar pass on `SyntaxBNF-v10.0.0.2` produced the
+following counts across 67 edited rules. The totals count logged proposals.
+A rule can receive several accepted edits.
+
+| Strategy | Proposed | Accepted |
+| --- | ---: | ---: |
+| Factor explicit prefixes | 19 | 19 |
+| Factor prefixes shared through rule calls | 43 | 43 |
+| Convert left-recursive lists and chains | 11 | 11 |
+| Convert right-recursive lists and chains | 15 | 15 |
+| **Total** | **88** | **88** |
+
+The right-recursive rewrites cover 14 comma-separated lists and the THF
+mapping-type chain. They replace earlier prefix-only edits on those same
+rules. The new CNF disjunction loop accounts for the one additional edit
+in the proof log.
+
+### VS Code syntax checks
+
+On the extension's `tptp/parseWithAntlr` request, the 4.2 MB corpus problem
+`HWV064+1.p` overflowed the parser stack on its 32,896-variable list before
+the loop rewrite. The regenerated parser checked it in a median of 1.01 s
+with zero syntax errors. Both test builds used the same period guard in the
+live validator. [Language server harness](evaluation/benchmark.mjs)
+
+A synthetic THF type with 32,768 arrows also went from a stack overflow to
+a successful parse. On the 4.0 MB CNF problem `SYN816-1.p`, the median
+syntax-check time went from 0.96 s to 0.85 s across three runs per variant.
+Rebenchmarking the hand-tuned THF and TFF formula rewrites against the
+current generic pass gave mixed timings across `ITP290^1.p`,
+`ITP232_3.p`, and `SWW766_1.p`. The earlier formula lookahead gains are
+covered by the prefix rewrites in the generic pass.
 
 ## Build the verifier
 
@@ -115,7 +176,7 @@ acceptance through EOF. Parse tree shape and error diagnostics can change.
 ## Replay the checked-in grammar
 
 The checked-in [optimized grammar](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.g4)
-has 87 verified edits in its [proof log](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl).
+has 88 verified edits in its [proof log](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl).
 Generate a baseline under the same grammar name so ANTLR embeds the same
 class and file names in both lexers.
 

@@ -138,7 +138,7 @@ thf_quantification
     ;
 
 thf_variable_list
-    : thf_typed_variable (',' thf_variable_list)?
+    : thf_typed_variable (',' thf_typed_variable)*
     ;
 
 thf_typed_variable
@@ -205,7 +205,7 @@ thf_let_types
     ;
 
 thf_atom_typing_list
-    : thf_atom_typing (',' thf_atom_typing_list)?
+    : thf_atom_typing (',' thf_atom_typing)*
     ;
 
 thf_let_defns
@@ -218,7 +218,7 @@ thf_let_defn
     ;
 
 thf_let_defn_list
-    : thf_let_defn (',' thf_let_defn_list)?
+    : thf_let_defn (',' thf_let_defn)*
     ;
 
 thf_unitary_term
@@ -283,7 +283,7 @@ thf_binary_type
     ;
 
 thf_mapping_type
-    : thf_unitary_type Arrow (thf_unitary_type | thf_mapping_type)
+    : thf_unitary_type (Arrow thf_unitary_type)+
     ;
 
 thf_xprod_type
@@ -377,7 +377,7 @@ tff_quantified_formula
     ;
 
 tff_variable_list
-    : tff_variable (',' tff_variable_list)?
+    : tff_variable (',' tff_variable)*
     ;
 
 tff_variable
@@ -439,7 +439,7 @@ txf_let_types
     ;
 
 tff_atom_typing_list
-    : tff_atom_typing (',' tff_atom_typing_list)?
+    : tff_atom_typing (',' tff_atom_typing)*
     ;
 
 txf_let_defns
@@ -457,7 +457,7 @@ txf_let_lhs
     ;
 
 txf_let_defn_list
-    : txf_let_defn (',' txf_let_defn_list)?
+    : txf_let_defn (',' txf_let_defn)*
     ;
 
 nxf_atom
@@ -535,7 +535,7 @@ tff_atomic_type
     ;
 
 tff_type_arguments
-    : tff_atomic_type (',' tff_type_arguments)?
+    : tff_atomic_type (',' tff_atomic_type)*
     ;
 
 tff_mapping_type
@@ -551,7 +551,7 @@ txf_tuple_type
     ;
 
 tff_type_list
-    : tff_top_level_type (',' tff_type_list)?
+    : tff_top_level_type (',' tff_top_level_type)*
     ;
 
 tff_subtype
@@ -571,7 +571,7 @@ nhf_long_connective
     ;
 
 nhf_parameter_list
-    : nhf_parameter (',' nhf_parameter_list)?
+    : nhf_parameter (',' nhf_parameter)*
     ;
 
 nhf_parameter
@@ -588,7 +588,7 @@ nxf_long_connective
     ;
 
 nxf_parameter_list
-    : nxf_parameter (',' nxf_parameter_list)?
+    : nxf_parameter (',' nxf_parameter)*
     ;
 
 nxf_parameter
@@ -694,7 +694,7 @@ fof_quantified_formula
     ;
 
 fof_variable_list
-    : variable (',' fof_variable_list)?
+    : variable (',' variable)*
     ;
 
 fof_atomic_formula
@@ -751,7 +751,7 @@ fof_system_term
     ;
 
 fof_arguments
-    : fof_term (',' fof_arguments)?
+    : fof_term (',' fof_term)*
     ;
 
 fof_term
@@ -788,8 +788,7 @@ cnf_formula
     ;
 
 cnf_disjunction
-    : cnf_literal
-    | cnf_disjunction Vline cnf_literal
+    : cnf_literal (Vline cnf_literal)*
     ;
 
 cnf_literal
@@ -962,7 +961,7 @@ source
     ;
 
 sources
-    : source (',' sources)?
+    : source (',' source)*
     ;
 
 dag_source
@@ -1044,7 +1043,7 @@ formula_selection
     ;
 
 name_list
-    : name (',' name_list)?
+    : name (',' name)*
     ;
 
 space_name

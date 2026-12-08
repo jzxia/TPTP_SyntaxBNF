@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Left-factor an action-free combined ANTLR grammar, verifying each edit with EPFL."""
+"""Optimize an action-free combined ANTLR grammar, verifying each edit with EPFL."""
 
 import argparse
 from collections import deque
@@ -191,19 +191,50 @@ def nullable_rules(grammar):
 
 
 def list_as_loop(name, alternatives, nullable, atom_is_nullable):
-    """Recognize R -> base tail | R tail with a consuming, nonrecursive tail."""
+    """Recognize a left-recursive list with one or two required elements."""
     if len(alternatives) != 2:
         return None
     for recursive, base in (alternatives, alternatives[::-1]):
-        if not recursive or recursive[0] != name or len(recursive) < 2:
+        if not base or len(recursive) < 2 or recursive[0] != name:
             continue
         tail = recursive[1:]
-        stem = base[:-len(tail)]
-        if (not stem or base[-len(tail):] != tail
-                or all(atom_is_nullable(atom, nullable) for atom in tail)
-                or name in references(base)):
+        if (all(atom_is_nullable(atom, nullable) for atom in tail)
+                or name in references(tail) or name in references(base)):
             continue
-        return (stem + (Group((tail,), '+'),),)
+        stem = base[:-len(tail)]
+        if stem and base[-len(tail):] == tail:
+            return (stem + (Group((tail,), '+'),),)
+        if tail[-len(base):] == base:
+            return (base + (Group((tail,), '*'),),)
+    return None
+
+
+def right_list_as_loop(name, alternatives, nullable, atom_is_nullable):
+    """Recognize a right-recursive list, including an already factored ending."""
+    if len(alternatives) == 1 and alternatives[0]:
+        ending = alternatives[0][-1]
+        if isinstance(ending, Group) and ending.quantifier in ('', '?'):
+            endings = ending.alternatives + ((),) if ending.quantifier == '?' else ending.alternatives
+            alternatives = tuple(alternatives[0][:-1] + branch for branch in endings)
+    if len(alternatives) != 2:
+        return None
+
+    for recursive, base in (alternatives, alternatives[::-1]):
+        if not base or len(recursive) < 2 or recursive[-1] != name:
+            continue
+        prefix = recursive[:-1]
+        if name in references(prefix) or name in references(base):
+            continue
+        if prefix[:len(base)] == base:
+            item, quantifier = base, '*'
+        else:
+            item = base[len(prefix):]
+            if not item or base[:len(prefix)] != prefix or prefix[:len(item)] != item:
+                continue
+            quantifier = '+'
+        tail = prefix[len(item):] + item
+        if not all(atom_is_nullable(atom, nullable) for atom in tail):
+            return (item + (Group((tail,), quantifier),),)
     return None
 
 
@@ -348,6 +379,9 @@ def candidates(name, grammar, preferred=None):
         return
 
     if preferred is None:
+        loop = right_list_as_loop(name, alternatives, nullable, atom_is_nullable)
+        if loop is not None:
+            yield Rewrite(loop, frozenset(), 'convert homogeneous right-recursive list to a loop', True)
         direct = factor_prefixes(alternatives)
         if direct != alternatives:
             yield Rewrite(direct, frozenset(), 'factor explicit prefixes')

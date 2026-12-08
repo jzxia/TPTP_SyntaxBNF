@@ -424,7 +424,7 @@ def main(argv=None) -> int:
     arg_parser.add_argument("--metagrammar", type=Path, default=DEFAULT_METAGRAMMAR)
     arg_parser.add_argument("--antlr-jar", type=Path, default=DEFAULT_ANTLR_JAR)
     arg_parser.add_argument("--factor", action="store_true",
-        help="left-factor parser rules and verify each rewrite with EPFL")
+        help="optimize parser rules and verify each rewrite with EPFL")
     arg_parser.add_argument("--verifier-jar", type=Path,
         help=f"EPFL verifier JAR for --factor (default: ${postprocessor.VERIFIER_JAR_ENV})")
     arg_parser.add_argument("--proof-log", type=Path, metavar="FILE",
