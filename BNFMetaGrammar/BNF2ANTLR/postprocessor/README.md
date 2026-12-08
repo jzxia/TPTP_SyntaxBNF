@@ -101,3 +101,6 @@ installed and `BNF2ANTLR_EPFL_JAR` set.
 ```sh
 python3 -m unittest discover -s BNFMetaGrammar/BNF2ANTLR/postprocessor -v
 ```
+
+The [evaluation](evaluation/README.md) records skipped proposals and measurements
+from the VS Code language server.

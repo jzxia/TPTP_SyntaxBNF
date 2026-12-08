@@ -1,0 +1,17 @@
+--- server.ts
++++ server.ts
+@@ -137,10 +137,13 @@
+       }
+ 
+       // 4) Now check if “buffer” is complete: it must end with a period AND parentheses must balance.
++      if (!line.endsWith(".")) {
++        continue;
++      }
+       const trimmedBuffer = buffer.trimEnd();
+       const parenCheck = this.checkParenthesesBalance(trimmedBuffer);
+ 
+-      if (trimmedBuffer.endsWith(".") && !parenCheck.error) {
++      if (!parenCheck.error) {
+         // We have a complete formula (or include). Dispatch to validateFormula or validateInclude,
+         // always using startLine as the line number for diagnostics.
+ 

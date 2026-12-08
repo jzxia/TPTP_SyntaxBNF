@@ -1,0 +1,294 @@
+[
+  {
+    "rule": "thf_formula",
+    "proposal": "factor shared typeable_atom",
+    "verdict": "implicit token order would change",
+    "before": "thf_formula\n    : thf_logic_formula\n    | thf_atom_typing\n    | thf_subtype\n    ;",
+    "after": "thf_formula\n    : thf_logic_formula\n    | typeable_atom (':' thf_top_level_type | subtype_sign atomic_type)\n    | '(' thf_atom_typing ')'\n    | defined_constant subtype_sign atomic_type\n    | system_type subtype_sign atomic_type\n    ;",
+    "dependencies": {
+      "atomic_type": "atomic_type\n    : typeable_atom\n    | defined_constant\n    | system_type\n    ;",
+      "thf_atom_typing": "thf_atom_typing\n    : typeable_atom ':' thf_top_level_type\n    | '(' thf_atom_typing ')'\n    ;",
+      "thf_subtype": "thf_subtype\n    : atomic_type subtype_sign atomic_type\n    ;"
+    },
+    "implicit_order": {
+      "before": [
+        "'&'",
+        "'@'",
+        "'['",
+        "']'",
+        "':'"
+      ],
+      "after": [
+        "':'",
+        "'&'",
+        "'@'",
+        "'['",
+        "']'"
+      ]
+    }
+  },
+  {
+    "rule": "thf_logic_formula",
+    "proposal": "factor shared thf_atomic_formula",
+    "verdict": "unknown",
+    "before": "thf_logic_formula\n    : thf_unit_formula (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | thf_binary_type\n    | thf_definition\n    | thf_sequent\n    ;",
+    "after": "thf_logic_formula\n    : thf_quantified_formula (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | thf_atomic_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+ | identical thf_logic_formula)\n    | variable (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | '(' thf_logic_formula ')' (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | thf_prefix_unary (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | variable infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | '(' thf_logic_formula ')' infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | variable defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | '(' thf_logic_formula ')' defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | thf_quantified_formula Arrow thf_unitary_type\n    | variable Arrow thf_unitary_type\n    | '(' thf_logic_formula ')' Arrow thf_unitary_type\n    | thf_quantified_formula Arrow thf_mapping_type\n    | variable Arrow thf_mapping_type\n    | '(' thf_logic_formula ')' Arrow thf_mapping_type\n    | thf_quantified_formula (Star thf_unitary_type)+\n    | variable (Star thf_unitary_type)+\n    | '(' thf_logic_formula ')' (Star thf_unitary_type)+\n    | thf_quantified_formula (Plus thf_unitary_type)+\n    | variable (Plus thf_unitary_type)+\n    | '(' thf_logic_formula ')' (Plus thf_unitary_type)+\n    | thf_sequent\n    ;",
+    "dependencies": {
+      "thf_binary_type": "thf_binary_type\n    : thf_mapping_type\n    | thf_xprod_type\n    | thf_union_type\n    ;",
+      "thf_defined_infix": "thf_defined_infix\n    : thf_unitary_term defined_infix_pred thf_unitary_term\n    ;",
+      "thf_definition": "thf_definition\n    : thf_atomic_formula identical thf_logic_formula\n    ;",
+      "thf_infix_unary": "thf_infix_unary\n    : thf_unitary_term infix_inequality thf_unitary_term\n    ;",
+      "thf_mapping_type": "thf_mapping_type\n    : thf_unitary_type Arrow thf_unitary_type\n    | thf_unitary_type Arrow thf_mapping_type\n    ;",
+      "thf_unary_formula": "thf_unary_formula\n    : thf_prefix_unary\n    | thf_infix_unary\n    ;",
+      "thf_union_type": "thf_union_type\n    : thf_unitary_type Plus thf_unitary_type\n    | thf_union_type Plus thf_unitary_type\n    ;",
+      "thf_unit_formula": "thf_unit_formula\n    : thf_unitary_formula\n    | thf_unary_formula\n    | thf_defined_infix\n    ;",
+      "thf_unitary_formula": "thf_unitary_formula\n    : thf_quantified_formula\n    | thf_atomic_formula\n    | variable\n    | '(' thf_logic_formula ')'\n    ;",
+      "thf_unitary_term": "thf_unitary_term\n    : thf_atomic_formula\n    | variable\n    | '(' thf_logic_formula ')'\n    ;",
+      "thf_unitary_type": "thf_unitary_type\n    : thf_unitary_formula\n    ;",
+      "thf_xprod_type": "thf_xprod_type\n    : thf_unitary_type Star thf_unitary_type\n    | thf_xprod_type Star thf_unitary_type\n    ;"
+    },
+    "epfl": {
+      "before": "proof_start -> rule_0 proof_end\nrule_0 -> rule_1 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | rule_2 | rule_3 | atom_4\nrule_3 -> atom_5 atom_6 atom_7\nrule_2 -> rule_4 | rule_5 | rule_6\nrule_6 -> rule_7 atom_8 rule_7 | rule_6 atom_8 rule_7\nrule_7 -> rule_8\nrule_8 -> atom_9 | atom_5 | atom_10 | atom_11 atom_7 atom_12\nrule_5 -> rule_7 atom_13 rule_7 | rule_5 atom_13 rule_7\nrule_4 -> rule_7 atom_14 rule_7 | rule_7 atom_14 rule_4\nrule_1 -> rule_8 | rule_9 | rule_10\nrule_10 -> rule_11 atom_15 rule_11\nrule_11 -> atom_5 | atom_10 | atom_11 atom_7 atom_12\nrule_9 -> atom_16 | rule_12\nrule_12 -> rule_11 atom_17 rule_11\n",
+      "after": "proof_start -> rule_0 proof_end\nrule_0 -> atom_9 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_5 ((atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_17 rule_11 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_15 rule_11 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_14 (rule_7 | rule_4) | (atom_13 rule_7)+ | (atom_8 rule_7)+ | atom_6 atom_7) | atom_10 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_11 atom_7 atom_12 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_16 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_10 atom_17 rule_11 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_11 atom_7 atom_12 atom_17 rule_11 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_10 atom_15 rule_11 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_11 atom_7 atom_12 atom_15 rule_11 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_9 atom_14 rule_7 | atom_10 atom_14 rule_7 | atom_11 atom_7 atom_12 atom_14 rule_7 | atom_9 atom_14 rule_4 | atom_10 atom_14 rule_4 | atom_11 atom_7 atom_12 atom_14 rule_4 | atom_9 (atom_13 rule_7)+ | atom_10 (atom_13 rule_7)+ | atom_11 atom_7 atom_12 (atom_13 rule_7)+ | atom_9 (atom_8 rule_7)+ | atom_10 (atom_8 rule_7)+ | atom_11 atom_7 atom_12 (atom_8 rule_7)+ | atom_4\nrule_7 -> rule_8\nrule_8 -> atom_9 | atom_5 | atom_10 | atom_11 atom_7 atom_12\nrule_4 -> rule_7 atom_14 rule_7 | rule_7 atom_14 rule_4\nrule_1 -> rule_8 | rule_9 | rule_10\nrule_10 -> rule_11 atom_15 rule_11\nrule_11 -> atom_5 | atom_10 | atom_11 atom_7 atom_12\nrule_9 -> atom_16 | rule_12\nrule_12 -> rule_11 atom_17 rule_11\n",
+      "symbols": {
+        "rule_0": "thf_logic_formula",
+        "rule_1": "thf_unit_formula",
+        "rule_2": "thf_binary_type",
+        "rule_3": "thf_definition",
+        "rule_4": "thf_mapping_type",
+        "rule_5": "thf_xprod_type",
+        "rule_6": "thf_union_type",
+        "rule_7": "thf_unitary_type",
+        "rule_8": "thf_unitary_formula",
+        "rule_9": "thf_unary_formula",
+        "rule_10": "thf_defined_infix",
+        "rule_11": "thf_unitary_term",
+        "rule_12": "thf_infix_unary",
+        "atom_0": "nonassoc_connective",
+        "atom_1": "Vline",
+        "atom_2": "'&'",
+        "atom_3": "'@'",
+        "atom_4": "thf_sequent",
+        "atom_5": "thf_atomic_formula",
+        "atom_6": "identical",
+        "atom_7": "thf_logic_formula",
+        "atom_8": "Plus",
+        "atom_9": "thf_quantified_formula",
+        "atom_10": "variable",
+        "atom_11": "'('",
+        "atom_12": "')'",
+        "atom_13": "Star",
+        "atom_14": "Arrow",
+        "atom_15": "defined_infix_pred",
+        "atom_16": "thf_prefix_unary",
+        "atom_17": "infix_inequality"
+      }
+    }
+  },
+  {
+    "rule": "thf_logic_formula",
+    "proposal": "factor shared thf_unitary_formula",
+    "verdict": "timeout",
+    "before": "thf_logic_formula\n    : thf_unit_formula (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | thf_binary_type\n    | thf_definition\n    | thf_sequent\n    ;",
+    "after": "thf_logic_formula\n    : thf_unitary_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)\n    | thf_unary_formula (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | thf_defined_infix (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?\n    | thf_definition\n    | thf_sequent\n    ;",
+    "dependencies": {
+      "thf_binary_type": "thf_binary_type\n    : thf_mapping_type\n    | thf_xprod_type\n    | thf_union_type\n    ;",
+      "thf_mapping_type": "thf_mapping_type\n    : thf_unitary_type Arrow thf_unitary_type\n    | thf_unitary_type Arrow thf_mapping_type\n    ;",
+      "thf_union_type": "thf_union_type\n    : thf_unitary_type Plus thf_unitary_type\n    | thf_union_type Plus thf_unitary_type\n    ;",
+      "thf_unit_formula": "thf_unit_formula\n    : thf_unitary_formula\n    | thf_unary_formula\n    | thf_defined_infix\n    ;",
+      "thf_unitary_type": "thf_unitary_type\n    : thf_unitary_formula\n    ;",
+      "thf_xprod_type": "thf_xprod_type\n    : thf_unitary_type Star thf_unitary_type\n    | thf_xprod_type Star thf_unitary_type\n    ;"
+    },
+    "epfl": {
+      "before": "proof_start -> rule_0 proof_end\nrule_0 -> rule_1 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | rule_2 | atom_4 | atom_5\nrule_2 -> rule_3 | rule_4 | rule_5\nrule_5 -> rule_6 atom_6 rule_6 | rule_5 atom_6 rule_6\nrule_6 -> atom_7\nrule_4 -> rule_6 atom_8 rule_6 | rule_4 atom_8 rule_6\nrule_3 -> rule_6 atom_9 rule_6 | rule_6 atom_9 rule_3\nrule_1 -> atom_7 | atom_10 | atom_11\n",
+      "after": "proof_start -> rule_0 proof_end\nrule_0 -> atom_7 ((atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_9 (rule_6 | rule_3) | (atom_8 rule_6)+ | (atom_6 rule_6)+) | atom_10 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_11 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+ | (atom_3 rule_1)+)? | atom_4 | atom_5\nrule_1 -> atom_7 | atom_10 | atom_11\nrule_6 -> atom_7\nrule_3 -> rule_6 atom_9 rule_6 | rule_6 atom_9 rule_3\n",
+      "symbols": {
+        "rule_0": "thf_logic_formula",
+        "rule_1": "thf_unit_formula",
+        "rule_2": "thf_binary_type",
+        "rule_3": "thf_mapping_type",
+        "rule_4": "thf_xprod_type",
+        "rule_5": "thf_union_type",
+        "rule_6": "thf_unitary_type",
+        "atom_0": "nonassoc_connective",
+        "atom_1": "Vline",
+        "atom_2": "'&'",
+        "atom_3": "'@'",
+        "atom_4": "thf_definition",
+        "atom_5": "thf_sequent",
+        "atom_6": "Plus",
+        "atom_7": "thf_unitary_formula",
+        "atom_8": "Star",
+        "atom_9": "Arrow",
+        "atom_10": "thf_unary_formula",
+        "atom_11": "thf_defined_infix"
+      }
+    }
+  },
+  {
+    "rule": "tff_logic_formula",
+    "proposal": "factor shared tff_atomic_formula",
+    "verdict": "unknown",
+    "before": "tff_logic_formula\n    : tff_unit_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_definition\n    | txf_sequent\n    ;",
+    "after": "tff_logic_formula\n    : tff_quantified_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_atomic_formula ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | identical tff_term)\n    | txf_unitary_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | '(' tff_logic_formula ')' (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_prefix_unary (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | defined_term infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_tuple infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | variable infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | '(' tff_logic_formula ')' infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | defined_term defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_tuple defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | variable defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | '(' tff_logic_formula ')' defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_sequent\n    ;",
+    "dependencies": {
+      "tff_defined_infix": "tff_defined_infix\n    : tff_unitary_term defined_infix_pred tff_unitary_term\n    ;",
+      "tff_infix_unary": "tff_infix_unary\n    : tff_unitary_term infix_inequality tff_unitary_term\n    ;",
+      "tff_unary_formula": "tff_unary_formula\n    : tff_prefix_unary\n    | tff_infix_unary\n    ;",
+      "tff_unit_formula": "tff_unit_formula\n    : tff_unitary_formula\n    | tff_unary_formula\n    | tff_defined_infix\n    ;",
+      "tff_unitary_formula": "tff_unitary_formula\n    : tff_quantified_formula\n    | tff_atomic_formula\n    | txf_unitary_formula\n    | '(' tff_logic_formula ')'\n    ;",
+      "tff_unitary_term": "tff_unitary_term\n    : tff_atomic_formula\n    | defined_term\n    | txf_tuple\n    | variable\n    | '(' tff_logic_formula ')'\n    ;",
+      "txf_definition": "txf_definition\n    : tff_atomic_formula identical tff_term\n    ;"
+    },
+    "epfl": {
+      "before": "proof_start -> rule_0 proof_end\nrule_0 -> rule_1 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | rule_2 | atom_3\nrule_2 -> atom_4 atom_5 atom_6\nrule_1 -> rule_3 | rule_4 | rule_5\nrule_5 -> rule_6 atom_7 rule_6\nrule_6 -> atom_4 | atom_8 | atom_9 | atom_10 | atom_11 atom_12 atom_13\nrule_4 -> atom_14 | rule_7\nrule_7 -> rule_6 atom_15 rule_6\nrule_3 -> atom_16 | atom_4 | atom_17 | atom_11 atom_12 atom_13\n",
+      "after": "proof_start -> rule_0 proof_end\nrule_0 -> atom_16 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_4 ((atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_15 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_7 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_5 atom_6) | atom_17 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_11 atom_12 atom_13 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_14 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_8 atom_15 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_9 atom_15 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_10 atom_15 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_11 atom_12 atom_13 atom_15 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_8 atom_7 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_9 atom_7 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_10 atom_7 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_11 atom_12 atom_13 atom_7 rule_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_3\nrule_1 -> rule_3 | rule_4 | rule_5\nrule_5 -> rule_6 atom_7 rule_6\nrule_6 -> atom_4 | atom_8 | atom_9 | atom_10 | atom_11 atom_12 atom_13\nrule_4 -> atom_14 | rule_7\nrule_7 -> rule_6 atom_15 rule_6\nrule_3 -> atom_16 | atom_4 | atom_17 | atom_11 atom_12 atom_13\n",
+      "symbols": {
+        "rule_0": "tff_logic_formula",
+        "rule_1": "tff_unit_formula",
+        "rule_2": "txf_definition",
+        "rule_3": "tff_unitary_formula",
+        "rule_4": "tff_unary_formula",
+        "rule_5": "tff_defined_infix",
+        "rule_6": "tff_unitary_term",
+        "rule_7": "tff_infix_unary",
+        "atom_0": "nonassoc_connective",
+        "atom_1": "Vline",
+        "atom_2": "'&'",
+        "atom_3": "txf_sequent",
+        "atom_4": "tff_atomic_formula",
+        "atom_5": "identical",
+        "atom_6": "tff_term",
+        "atom_7": "defined_infix_pred",
+        "atom_8": "defined_term",
+        "atom_9": "txf_tuple",
+        "atom_10": "variable",
+        "atom_11": "'('",
+        "atom_12": "tff_logic_formula",
+        "atom_13": "')'",
+        "atom_14": "tff_prefix_unary",
+        "atom_15": "infix_inequality",
+        "atom_16": "tff_quantified_formula",
+        "atom_17": "txf_unitary_formula"
+      }
+    }
+  },
+  {
+    "rule": "tff_logic_formula",
+    "proposal": "factor shared txf_tuple",
+    "verdict": "timeout",
+    "before": "tff_logic_formula\n    : tff_unit_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_definition\n    | txf_sequent\n    ;",
+    "after": "tff_logic_formula\n    : tff_unitary_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_prefix_unary (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_atomic_formula infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | defined_term infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_tuple (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | gentzen_arrow txf_tuple)\n    | variable infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | '(' tff_logic_formula ')' infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_atomic_formula defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | defined_term defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | variable defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | '(' tff_logic_formula ')' defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_definition\n    ;",
+    "dependencies": {
+      "tff_defined_infix": "tff_defined_infix\n    : tff_unitary_term defined_infix_pred tff_unitary_term\n    ;",
+      "tff_infix_unary": "tff_infix_unary\n    : tff_unitary_term infix_inequality tff_unitary_term\n    ;",
+      "tff_unary_formula": "tff_unary_formula\n    : tff_prefix_unary\n    | tff_infix_unary\n    ;",
+      "tff_unit_formula": "tff_unit_formula\n    : tff_unitary_formula\n    | tff_unary_formula\n    | tff_defined_infix\n    ;",
+      "tff_unitary_term": "tff_unitary_term\n    : tff_atomic_formula\n    | defined_term\n    | txf_tuple\n    | variable\n    | '(' tff_logic_formula ')'\n    ;",
+      "txf_sequent": "txf_sequent\n    : txf_tuple gentzen_arrow txf_tuple\n    ;"
+    },
+    "epfl": {
+      "before": "proof_start -> rule_0 proof_end\nrule_0 -> rule_1 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_3 | rule_2\nrule_2 -> atom_4 atom_5 atom_4\nrule_1 -> atom_6 | rule_3 | rule_4\nrule_4 -> rule_5 atom_7 rule_5\nrule_5 -> atom_8 | atom_9 | atom_4 | atom_10 | atom_11 atom_12 atom_13\nrule_3 -> atom_14 | rule_6\nrule_6 -> rule_5 atom_15 rule_5\n",
+      "after": "proof_start -> rule_0 proof_end\nrule_0 -> atom_6 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_14 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_8 atom_15 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_9 atom_15 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_4 (atom_15 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_7 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_5 atom_4) | atom_10 atom_15 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_11 atom_12 atom_13 atom_15 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_8 atom_7 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_9 atom_7 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_10 atom_7 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_11 atom_12 atom_13 atom_7 rule_5 (atom_0 rule_1 | (atom_1 rule_1)+ | (atom_2 rule_1)+)? | atom_3\nrule_1 -> atom_6 | rule_3 | rule_4\nrule_4 -> rule_5 atom_7 rule_5\nrule_5 -> atom_8 | atom_9 | atom_4 | atom_10 | atom_11 atom_12 atom_13\nrule_3 -> atom_14 | rule_6\nrule_6 -> rule_5 atom_15 rule_5\n",
+      "symbols": {
+        "rule_0": "tff_logic_formula",
+        "rule_1": "tff_unit_formula",
+        "rule_2": "txf_sequent",
+        "rule_3": "tff_unary_formula",
+        "rule_4": "tff_defined_infix",
+        "rule_5": "tff_unitary_term",
+        "rule_6": "tff_infix_unary",
+        "atom_0": "nonassoc_connective",
+        "atom_1": "Vline",
+        "atom_2": "'&'",
+        "atom_3": "txf_definition",
+        "atom_4": "txf_tuple",
+        "atom_5": "gentzen_arrow",
+        "atom_6": "tff_unitary_formula",
+        "atom_7": "defined_infix_pred",
+        "atom_8": "tff_atomic_formula",
+        "atom_9": "defined_term",
+        "atom_10": "variable",
+        "atom_11": "'('",
+        "atom_12": "tff_logic_formula",
+        "atom_13": "')'",
+        "atom_14": "tff_prefix_unary",
+        "atom_15": "infix_inequality"
+      }
+    }
+  },
+  {
+    "rule": "tff_term",
+    "proposal": "factor shared txf_tuple",
+    "verdict": "unknown",
+    "before": "tff_term\n    : tff_logic_formula\n    | defined_term\n    | txf_tuple\n    ;",
+    "after": "tff_term\n    : tff_quantified_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_atomic_formula (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)? (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | variable ((infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term))? (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | '(' tff_logic_formula ')' (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)? (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_prefix_unary (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | defined_term (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term) (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_tuple ((infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term) (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | gentzen_arrow txf_tuple)?\n    | txf_definition\n    | defined_term\n    ;",
+    "dependencies": {
+      "tff_logic_formula": "tff_logic_formula\n    : tff_unit_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_definition\n    | txf_sequent\n    ;",
+      "tff_unit_formula": "tff_unit_formula\n    : tff_quantified_formula\n    | tff_atomic_formula (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)?\n    | variable ((infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term))?\n    | '(' tff_logic_formula ')' (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)?\n    | tff_prefix_unary\n    | defined_term (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)\n    | txf_tuple (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)\n    ;",
+      "txf_sequent": "txf_sequent\n    : txf_tuple gentzen_arrow txf_tuple\n    ;"
+    },
+    "epfl": {
+      "before": "proof_start -> rule_0 proof_end\nrule_0 -> rule_1 | atom_0 | atom_1\nrule_1 -> rule_2 (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_5 | rule_3\nrule_3 -> atom_1 atom_6 atom_1\nrule_2 -> atom_7 | atom_8 (atom_9 atom_10 | atom_11 atom_10)? | atom_12 ((atom_9 atom_10 | atom_11 atom_10))? | atom_13 rule_1 atom_14 (atom_9 atom_10 | atom_11 atom_10)? | atom_15 | atom_0 (atom_9 atom_10 | atom_11 atom_10) | atom_1 (atom_9 atom_10 | atom_11 atom_10)\n",
+      "after": "proof_start -> rule_0 proof_end\nrule_0 -> atom_7 (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_8 (atom_9 atom_10 | atom_11 atom_10)? (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_12 ((atom_9 atom_10 | atom_11 atom_10))? (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_13 rule_1 atom_14 (atom_9 atom_10 | atom_11 atom_10)? (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_15 (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_0 (atom_9 atom_10 | atom_11 atom_10) (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_1 ((atom_9 atom_10 | atom_11 atom_10) (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_6 atom_1)? | atom_5 | atom_0\nrule_2 -> atom_7 | atom_8 (atom_9 atom_10 | atom_11 atom_10)? | atom_12 ((atom_9 atom_10 | atom_11 atom_10))? | atom_13 rule_1 atom_14 (atom_9 atom_10 | atom_11 atom_10)? | atom_15 | atom_0 (atom_9 atom_10 | atom_11 atom_10) | atom_1 (atom_9 atom_10 | atom_11 atom_10)\nrule_1 -> rule_2 (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_5 | rule_3\nrule_3 -> atom_1 atom_6 atom_1\n",
+      "symbols": {
+        "rule_0": "tff_term",
+        "rule_1": "tff_logic_formula",
+        "rule_2": "tff_unit_formula",
+        "rule_3": "txf_sequent",
+        "atom_0": "defined_term",
+        "atom_1": "txf_tuple",
+        "atom_2": "nonassoc_connective",
+        "atom_3": "Vline",
+        "atom_4": "'&'",
+        "atom_5": "txf_definition",
+        "atom_6": "gentzen_arrow",
+        "atom_7": "tff_quantified_formula",
+        "atom_8": "tff_atomic_formula",
+        "atom_9": "infix_inequality",
+        "atom_10": "tff_unitary_term",
+        "atom_11": "defined_infix_pred",
+        "atom_12": "variable",
+        "atom_13": "'('",
+        "atom_14": "')'",
+        "atom_15": "tff_prefix_unary"
+      }
+    }
+  },
+  {
+    "rule": "tff_term",
+    "proposal": "factor shared defined_term",
+    "verdict": "timeout",
+    "before": "tff_term\n    : tff_logic_formula\n    | defined_term\n    | txf_tuple\n    ;",
+    "after": "tff_term\n    : tff_quantified_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_atomic_formula (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)? (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | variable ((infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term))? (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | '(' tff_logic_formula ')' (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)? (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | tff_prefix_unary (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | defined_term ((infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term) (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)?\n    | txf_tuple (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term) (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_definition\n    | txf_sequent\n    | txf_tuple\n    ;",
+    "dependencies": {
+      "tff_logic_formula": "tff_logic_formula\n    : tff_unit_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?\n    | txf_definition\n    | txf_sequent\n    ;",
+      "tff_unit_formula": "tff_unit_formula\n    : tff_quantified_formula\n    | tff_atomic_formula (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)?\n    | variable ((infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term))?\n    | '(' tff_logic_formula ')' (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)?\n    | tff_prefix_unary\n    | defined_term (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)\n    | txf_tuple (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)\n    ;"
+    },
+    "epfl": {
+      "before": "proof_start -> rule_0 proof_end\nrule_0 -> rule_1 | atom_0 | atom_1\nrule_1 -> rule_2 (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_5 | atom_6\nrule_2 -> atom_7 | atom_8 (atom_9 atom_10 | atom_11 atom_10)? | atom_12 ((atom_9 atom_10 | atom_11 atom_10))? | atom_13 rule_1 atom_14 (atom_9 atom_10 | atom_11 atom_10)? | atom_15 | atom_0 (atom_9 atom_10 | atom_11 atom_10) | atom_1 (atom_9 atom_10 | atom_11 atom_10)\n",
+      "after": "proof_start -> rule_0 proof_end\nrule_0 -> atom_7 (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_8 (atom_9 atom_10 | atom_11 atom_10)? (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_12 ((atom_9 atom_10 | atom_11 atom_10))? (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_13 rule_1 atom_14 (atom_9 atom_10 | atom_11 atom_10)? (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_15 (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_0 ((atom_9 atom_10 | atom_11 atom_10) (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)?)? | atom_1 (atom_9 atom_10 | atom_11 atom_10) (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_5 | atom_6 | atom_1\nrule_2 -> atom_7 | atom_8 (atom_9 atom_10 | atom_11 atom_10)? | atom_12 ((atom_9 atom_10 | atom_11 atom_10))? | atom_13 rule_1 atom_14 (atom_9 atom_10 | atom_11 atom_10)? | atom_15 | atom_0 (atom_9 atom_10 | atom_11 atom_10) | atom_1 (atom_9 atom_10 | atom_11 atom_10)\nrule_1 -> rule_2 (atom_2 rule_2 | (atom_3 rule_2)+ | (atom_4 rule_2)+)? | atom_5 | atom_6\n",
+      "symbols": {
+        "rule_0": "tff_term",
+        "rule_1": "tff_logic_formula",
+        "rule_2": "tff_unit_formula",
+        "atom_0": "defined_term",
+        "atom_1": "txf_tuple",
+        "atom_2": "nonassoc_connective",
+        "atom_3": "Vline",
+        "atom_4": "'&'",
+        "atom_5": "txf_definition",
+        "atom_6": "txf_sequent",
+        "atom_7": "tff_quantified_formula",
+        "atom_8": "tff_atomic_formula",
+        "atom_9": "infix_inequality",
+        "atom_10": "tff_unitary_term",
+        "atom_11": "defined_infix_pred",
+        "atom_12": "variable",
+        "atom_13": "'('",
+        "atom_14": "')'",
+        "atom_15": "tff_prefix_unary"
+      }
+    }
+  }
+]

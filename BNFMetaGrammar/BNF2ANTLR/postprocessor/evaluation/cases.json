@@ -1,0 +1,14 @@
+[
+  {"file": "TPTP-v9.2.1/Problems/DAT/DAT334_19.p"},
+  {"file": "tptp_ide/test/test3.s"},
+  {"file": "TPTP-v9.2.1/Problems/ITP/ITP020^5.p", "timeoutMs": 5000},
+  {"file": "TPTP-v9.2.1/Axioms/ITP001/ITP047^4.ax", "timeoutMs": 5000},
+  {"file": "TPTP-v9.2.1/Problems/SEU/SEU774^1.p", "timeoutMs": 5000, "edit": true},
+  {"file": "test/TPTP/ITP006_7.p", "timeoutMs": 5000},
+  {"file": "TPTP-v9.2.1/Problems/SCT/SCT166+1.p"},
+  {"file": "TPTP-v9.2.1/Problems/ITP/ITP232_3.p", "timeoutMs": 7000},
+  {"file": "TPTP-v9.2.1/Problems/HWV/HWV064+1.p", "timeoutMs": 7000, "openTimeoutMs": 5000, "edit": true},
+  {"file": "TPTP-v9.2.1/Problems/SYN/SYN816-1.p", "edit": true},
+  {"file": "TPTP-v9.2.1/Problems/ITP/ITP290^1.p", "timeoutMs": 12000},
+  {"file": "TPTP-v9.2.1/Problems/SWW/SWW766_1.p", "timeoutMs": 10000, "openTimeoutMs": 5000, "edit": true}
+]
