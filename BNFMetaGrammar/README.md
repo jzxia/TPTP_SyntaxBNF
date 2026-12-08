@@ -266,8 +266,10 @@ implicit tokens and already reach the parser as `Dollar_word`.
 
 The converter emits the raw grammar by default. Use `--factor` to factor common
 prefixes and convert homogeneous recursive lists into repetitions. The
-postprocessor verifies each accepted rewrite with EPFL GrammarComparison,
-then comments out parser rules unreachable from `tptp_file`. It checks that
+postprocessor verifies those rewrites with EPFL GrammarComparison and inlines
+single-symbol aliases by default. Use `--no-inline-aliases` to disable inlining.
+Use `--preserve-semantic-rules` to preserve parser rules mentioned in `:==`
+restrictions and their immediate caller contexts. The postprocessor checks that
 ANTLR generates the same tokenization up to numeric token IDs.
 Generate and use each lexer with the parser built from the same grammar.
 

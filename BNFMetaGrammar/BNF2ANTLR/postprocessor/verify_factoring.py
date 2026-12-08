@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay EPFL equivalence proofs for a pair of ANTLR grammars."""
+"""Replay verified rewrites for a pair of ANTLR grammars."""
 
 import argparse
 import json
@@ -13,15 +13,29 @@ else:
     import factor
 
 
-def replay(grammar: dict[str, tuple], log: Path, verifier: factor.Verifier):
+def replay(grammar: dict[str, tuple], log: Path, verifier: factor.Verifier, *,
+           source=None, commented_rules=frozenset()):
     symbols = {atom
                for alternatives in grammar.values()
                for branch in alternatives
                for atom in factor.references(branch)}
     count = 0
+    semantic_rules, opaque_rules = set(), set()
     with log.open(encoding='utf-8') as stream:
         header = json.loads(stream.readline())
-        if header not in ({'version': 1}, {'version': 2}):
+        if isinstance(header, dict) and header.get('version') == 3:
+            inline_aliases = header.get('inline_aliases')
+            preserve_semantic_rules = header.get('preserve_semantic_rules')
+            alias_callers = header.get('alias_callers')
+            if (type(inline_aliases) is not bool or type(preserve_semantic_rules) is not bool
+                    or alias_callers is not None and (not isinstance(alias_callers, list)
+                    or any(not isinstance(name, str) or name not in grammar for name in alias_callers))):
+                raise ValueError('Invalid optimization options in the proof log')
+            if source is None:
+                raise ValueError('Version 3 proof replay requires the baseline grammar source')
+            semantic_rules, opaque_rules = factor.semantic_contexts(
+                source, grammar, preserve_semantic_rules)
+        elif header not in ({'version': 1}, {'version': 2}):
             raise ValueError('Unsupported proof log version')
         for count, line in enumerate(stream, 1):
             try:
@@ -36,6 +50,8 @@ def replay(grammar: dict[str, tuple], log: Path, verifier: factor.Verifier):
                 alternatives = factor.decode_alternatives(entry['alternatives'])
                 if alternatives == grammar[name]:
                     raise ValueError('The edit does not change its rule')
+                if name in semantic_rules or not opaque_rules.isdisjoint(dependencies):
+                    raise ValueError('The edit changes a protected semantic context')
                 if any(atom not in symbols for branch in alternatives
                        for atom in factor.references(branch)):
                     raise ValueError('The edit uses symbols absent from the baseline grammar')
@@ -51,6 +67,12 @@ def replay(grammar: dict[str, tuple], log: Path, verifier: factor.Verifier):
             grammar = updated
     if header['version'] == 2:
         grammar = factor.reachable_parser_rules(grammar)
+    elif header['version'] == 3:
+        _, grammar, _ = factor.finish_rewrites(
+            grammar, inline_aliases=inline_aliases, semantic_rules=semantic_rules,
+            opaque_rules=opaque_rules, commented_rules=commented_rules,
+            alias_callers=set(alias_callers) if alias_callers is not None else None,
+        )
     return grammar, count
 
 
@@ -66,12 +88,13 @@ def verify(baseline_p: Path, factored_p: Path, log_p: Path,
             path.parent.mkdir()
             path.write_bytes(original.read_bytes())
         reader = factor.grammar_reader(antlr_jar, tmp)
-        baseline_grammar: dict[str, tuple] = {
-            name: rule.alternatives
-            for name, rule in factor.read_rules(reader, tmp_baseline).items()
-        }
+        rules = factor.read_rules(reader, tmp_baseline)
+        baseline_grammar: dict[str, tuple] = {name: rule.alternatives for name, rule in rules.items()}
         verifier = factor.Verifier.from_jar(verifier_jar, tmp, timeout)
-        expected_grammar, count = replay(baseline_grammar, log_p, verifier)
+        expected_grammar, count = replay(
+            baseline_grammar, log_p, verifier, source=tmp_baseline.read_bytes(),
+            commented_rules={name for name, rule in rules.items() if rule.has_comment},
+        )
         baseline_artifacts = factor.lexer_artifacts(antlr_jar, tmp_baseline)
         factor.check_output(antlr_jar, tmp_factored, reader, expected_grammar, baseline_artifacts,
                             factor.read_lexer_details(reader, tmp_baseline).signature)

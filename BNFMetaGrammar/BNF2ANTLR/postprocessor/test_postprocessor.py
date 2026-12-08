@@ -18,6 +18,7 @@ from BNFMetaGrammar.BNF2ANTLR.postprocessor.verify_factoring import replay, veri
 
 
 CONVERTER = REPO / 'BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py'
+POSTPROCESSOR = Path(__file__).with_name('factor.py')
 
 
 class SyntaxErrors(ErrorListener):
@@ -100,7 +101,8 @@ class FactoringTests(unittest.TestCase):
         before.write_bytes(before.read_bytes().replace(b'\n', b'\r\n'))
         log = self.directory / 'reachability.jsonl'
         jar = verifier_jar()
-        self.assertEqual(1, factor(before, after, ANTLR_JAR, jar, ['choice=item'], log=log))
+        self.assertEqual(1, factor(before, after, ANTLR_JAR, jar, ['choice=item'], log=log,
+                                   inline_aliases=False))
         self.assertEqual((1, 1), verify(before, after, log, ANTLR_JAR, jar, 15))
         text = after.read_text(encoding='utf-8')
         remark = '// Unreachable from tptp_file after optimization.\n'
@@ -112,6 +114,86 @@ class FactoringTests(unittest.TestCase):
         self.assertIn("choice\n    : item ('x' | 'y')", text)
         self.assertIn("item : 'a';", text)
         self.assertNotIn(b'\n', after.read_bytes().replace(b'\r\n', b''))
+
+    def test_semantic_protection_is_opt_in_and_independent_of_alias_inlining(self):
+        before, after = self.grammar(
+            "tptp_file : branch items trailer EOF;\n"
+            "branch : alias_to_hook 'x' | semantic_rule 'y';\n"
+            "alias_to_hook : semantic_rule;\n"
+            "semantic_rule : named_type;\n"
+            "named_type : 'a' | 'a' ID;\n"
+            "items : named_type | named_type ',' items;\n"
+            "trailer : (punctuation chain)+;\n"
+            "punctuation : ':';\n"
+            "chain : another_alias;\n"
+            "another_alias : (ID);\n"
+            "orphan : orphan_leaf;\n"
+            "orphan_leaf : 'o';\n"
+            "// line 24: <Semantic_rule> :== <named_type> | <orphan> | <semantic_only>\n"
+            "ID : [a-z]+;\nWS : [ \\t]+ -> skip;\n"
+        )
+        log = self.directory / 'protected.jsonl'
+        jar = verifier_jar()
+        command = [sys.executable, str(POSTPROCESSOR), str(before), '-o', str(after),
+                   '--verifier-jar', str(jar)]
+        run([*command, '--preserve-semantic-rules', '--proof-log', str(log)])
+        text = after.read_text(encoding='utf-8')
+        for line in ("branch : alias_to_hook 'x' | semantic_rule 'y';",
+                     'alias_to_hook : semantic_rule;', 'semantic_rule : named_type;',
+                     "named_type : 'a' | 'a' ID;", 'orphan : orphan_leaf;', "orphan_leaf : 'o';"):
+            self.assertIn(f'\n{line}\n', text)
+        self.assertIn("trailer\n    : (':' ID)+", text)
+        self.assertIn("items\n    : named_type (',' named_type)*", text)
+        for alias in ('punctuation', 'chain', 'another_alias'):
+            self.assertNotRegex(text, rf'(?m)^{alias}\b')
+        self.assertIn('// line 24: <Semantic_rule> :== <named_type> | <orphan> | <semantic_only>', text)
+        self.assertEqual((1, 1), verify(before, after, log, ANTLR_JAR, jar, 15))
+
+        run([*command, '--preserve-semantic-rules', '--no-inline-aliases'])
+        text = after.read_text(encoding='utf-8')
+        self.assertIn('\ntrailer : (punctuation chain)+;\n', text)
+        self.assertIn('\nsemantic_rule : named_type;\n', text)
+
+        run(command)
+        text = after.read_text(encoding='utf-8')
+        for rule in ('alias_to_hook', 'semantic_rule', 'orphan'):
+            self.assertNotRegex(text, rf'(?m)^{rule}\b')
+        self.assertIn("trailer\n    : (':' ID)+", text)
+        self.assertIn("// Parser alias inlined during optimization.\n// punctuation : ':';", text)
+        self.assertIn("// Unreachable from tptp_file after optimization.\n// orphan_leaf : 'o';", text)
+
+    def test_alias_inlining_preserves_implicit_literal_priority(self):
+        before, after = self.grammar(
+            "entry : escaped 'x' EOF | 'A' 'y' EOF;\n"
+            "escaped : '\\u0041';\n"
+        )
+        log = self.directory / 'inlined-literals.jsonl'
+        jar = verifier_jar()
+        self.assertEqual(0, factor(before, after, ANTLR_JAR, jar, log=log))
+        text = after.read_text(encoding='utf-8')
+        self.assertIn(": '\\u0041' 'x' EOF", text)
+        self.assertIn("// Parser alias inlined during optimization.\n// escaped : '\\u0041';", text)
+        self.assertIn("T__1 : 'A' ;\nT__2 : 'y' ;\nT__3 : '\\u0041' ;", text)
+        self.assertEqual((0, 0), verify(before, after, log, ANTLR_JAR, jar, 15))
+
+    def test_factoring_keeps_a_semantic_branch_ahead_of_an_overlapping_branch(self):
+        before, after = self.grammar(
+            "tptp_file : broad 'x' EOF | parent 'y' EOF | broad 'y' EOF;\n"
+            "broad : 'p';\n"
+            "parent : semantic_rule;\n"
+            "semantic_rule : 'p';\n"
+            "// <semantic_rule> :== p\n"
+        )
+        self.assertEqual(0, factor(before, after, ANTLR_JAR, verifier_jar(),
+                                   preserve_semantic_rules=True))
+        build = after.parent / 'python'
+        run(['java', '-XX:-UsePerfData', '-jar', str(ANTLR_JAR), '-Dlanguage=Python3',
+             '-no-listener', '-o', str(build), after.name], cwd=after.parent)
+        lexer = generated_class(build, 'ExampleLexer')(InputStream('py'))
+        parser = generated_class(build, 'ExampleParser')(CommonTokenStream(lexer))
+        parent = parser.tptp_file().parent()
+        self.assertIsNotNone(parent)
+        self.assertEqual('p', parent.semantic_rule().getText())
 
     def test_pruning_preserves_implicit_lexer_literals_and_their_priority(self):
         before, after = self.grammar(
@@ -225,7 +307,8 @@ class TPTPIntegrationTest(unittest.TestCase):
         reference = Path(__file__).parent / 'evaluation/reference/TPTP_optimized.g4'
         with tempfile.TemporaryDirectory() as scratch:
             output = Path(scratch) / reference.name
-            count = factor(reference, output, ANTLR_JAR, jar, ['tff_term=txf_tuple'])
+            count = factor(reference, output, ANTLR_JAR, jar, ['tff_term=txf_tuple'],
+                           inline_aliases=False, preserve_semantic_rules=False)
             self.assertEqual(1, count)
 
     def test_converter_factors_custom_output_and_records_replayable_proof(self):
@@ -233,7 +316,8 @@ class TPTPIntegrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             work = Path(scratch)
             bnf = work / 'example.bnf'
-            bnf.write_text("<TPTP_file> ::= <item>\n<item> ::= x | x y\n", encoding='utf-8')
+            bnf.write_text("<TPTP_file> ::= <item>\n<item> ::= x | x y\n<item> :== x\n",
+                           encoding='utf-8')
             original = work / 'raw' / 'Example.g4'
             factored = work / 'factored' / original.name
             log = work / 'edits.jsonl'
@@ -244,6 +328,11 @@ class TPTPIntegrationTest(unittest.TestCase):
             self.assertIn(b'1 EPFL-verified rewrite', output)
             self.assertIn("item\n    : 'x' ('y')?", factored.read_text(encoding='utf-8'))
             self.assertEqual((1, 1), verify(original, factored, log, ANTLR_JAR, jar, 15))
+
+            protected = work / 'protected' / original.name
+            run([*convert, '-o', str(protected), '--factor', '--verifier-jar', str(jar),
+                 '--preserve-semantic-rules'])
+            self.assertEqual(original.read_bytes(), protected.read_bytes())
 
             prior = factored.read_bytes()
             failure = subprocess.run(

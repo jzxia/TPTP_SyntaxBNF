@@ -21,15 +21,21 @@ def implicit_literals(tokens):
 
 
 def audit(baseline, attempts, accepted_log):
+    recorded = accepted_log.read_bytes()
+    header = json.loads(recorded.splitlines()[0])
+    options = ({key: header[key] for key in ("inline_aliases", "preserve_semantic_rules", "alias_callers")}
+               if header["version"] == 3 else {})
+    original = baseline.read_bytes()
     with tempfile.TemporaryDirectory(prefix="factoring-audit-") as directory:
         work = Path(directory)
         source = work / baseline.name
-        source.write_bytes(baseline.read_bytes())
+        source.write_bytes(original)
         reader = factor.grammar_reader(factor.ANTLR_JAR, work)
         grammar = {name: rule.alternatives
                    for name, rule in factor.read_rules(reader, source).items()}
         _, tokens = factor.lexer_artifacts(factor.ANTLR_JAR, source)
     implicit = implicit_literals(tokens)
+    _, opaque_rules = factor.semantic_contexts(original, grammar, options.get("preserve_semantic_rules"))
     rejected, accepted = [], []
     for line in attempts.read_text().splitlines():
         if line.endswith(": skipped rule containing a comment"):
@@ -38,7 +44,7 @@ def audit(baseline, attempts, accepted_log):
         if match is None:
             raise ValueError(f"Unexpected attempt record: {line}")
         name, description, verdict = match.groups()
-        proposal, = (p for p in factor.candidates(name, grammar)
+        proposal, = (p for p in factor.candidates(name, grammar, opaque_rules=opaque_rules)
                      if p.description == description)
         updated = grammar | {name: proposal.alternatives}
         if verdict == "equivalent":
@@ -72,10 +78,8 @@ def audit(baseline, attempts, accepted_log):
                            {f"atom_{i}": atom for atom, i in token_names.items()},
             }
         rejected.append(record)
-    recorded = accepted_log.read_bytes()
-    header = json.loads(recorded.splitlines()[0])
     prune_unreachable = header == {"version": 2} and factor.ENTRY_RULE in grammar
-    if factor.proof_log(accepted, prune_unreachable=prune_unreachable) != recorded:
+    if factor.proof_log(accepted, prune_unreachable=prune_unreachable, **options) != recorded:
         raise ValueError("Accepted attempts did not reproduce the proof log")
     return rejected
 

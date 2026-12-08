@@ -424,11 +424,12 @@ def main(argv=None) -> int:
     arg_parser.add_argument("--metagrammar", type=Path, default=DEFAULT_METAGRAMMAR)
     arg_parser.add_argument("--antlr-jar", type=Path, default=DEFAULT_ANTLR_JAR)
     arg_parser.add_argument("--factor", action="store_true",
-        help="optimize parser rules and verify each rewrite with EPFL")
+        help="optimize parser rules and verify the rewrites")
     arg_parser.add_argument("--verifier-jar", type=Path,
         help=f"EPFL verifier JAR for --factor (default: ${postprocessor.VERIFIER_JAR_ENV})")
     arg_parser.add_argument("--proof-log", type=Path, metavar="FILE",
         help="record the verified rewrites from --factor")
+    postprocessor.add_rewrite_options(arg_parser, use_defaults=False)
     arg_parser.add_argument("--debug", action="store_true",
         help="print generated lexer/parser class details")
     args = arg_parser.parse_args(argv)
@@ -436,6 +437,8 @@ def main(argv=None) -> int:
         arg_parser.error(f"invalid ANTLR grammar name: {args.output_grammar_name!r}")
     if not args.factor and (args.verifier_jar is not None or args.proof_log is not None):
         arg_parser.error("--verifier-jar and --proof-log require --factor")
+    if not args.factor and (args.inline_aliases is not None or args.preserve_semantic_rules is not None):
+        arg_parser.error("alias inlining and semantic preservation options require --factor")
 
     try:
         output_path: Path = args.output
@@ -474,7 +477,9 @@ def main(argv=None) -> int:
                 baseline = Path(temporary) / output_path.name
                 baseline.write_text(output_grammar_text, encoding="utf-8")
                 count = postprocessor.factor(
-                    baseline, output_path, antlr_jar, verifier_jar, log=args.proof_log
+                    baseline, output_path, antlr_jar, verifier_jar, log=args.proof_log,
+                    inline_aliases=args.inline_aliases is not False,
+                    preserve_semantic_rules=args.preserve_semantic_rules is True,
                 )
             factoring_summary = f" {count} EPFL-verified rewrite(s), with equivalent tokenization."
         else:

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Optimize an action-free combined ANTLR grammar, verifying each edit with EPFL."""
+"""Optimize an action-free combined ANTLR grammar and verify the rewrites."""
 
 import argparse
 from collections import deque
 from contextlib import ExitStack
 from dataclasses import dataclass
+from itertools import groupby
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,6 +22,9 @@ ANTLR_JAR = REPO / 'ANTLRParsers/antlr-4.13.2-complete.jar'
 VERIFIER_JAR_ENV = 'BNF2ANTLR_EPFL_JAR'
 DEFAULT_PROOF_TIMEOUT = 8
 ENTRY_RULE = 'tptp_file'
+SEMANTIC_RESTRICTION = re.compile(
+    rb'^[ \t]*//[ \t]*(?:line [0-9]+:[ \t]*)?<[A-Za-z0-9_]+>[ \t]*:==[^\r\n]*', re.M)
+BNF_RULE_NAME = re.compile(rb'<([A-Za-z0-9_]+)>')
 
 
 MAX_DEPTH = 7
@@ -147,19 +152,23 @@ def distinct(items):
     return tuple(dict.fromkeys(items))
 
 
-def factor_prefixes(alternatives):
+def factor_prefixes(alternatives, *, preserve_order=False):
     """Factor exact common prefixes, keeping an empty suffix as an optional group."""
-    groups = {}
-    for sequence in alternatives:
-        sequence = tuple(
-            Group(factor_prefixes(atom.alternatives), atom.quantifier)
-            if isinstance(atom, Group) else atom for atom in sequence
-        )
-        key = sequence[:1]
-        groups.setdefault(key, []).append(sequence)
+    sequences = [tuple(
+        Group(factor_prefixes(atom.alternatives, preserve_order=preserve_order), atom.quantifier)
+        if isinstance(atom, Group) else atom for atom in sequence
+    ) for sequence in alternatives]
+    if preserve_order:
+        groups = groupby(sequences, key=lambda sequence: sequence[:1])
+    else:
+        by_prefix = {}
+        for sequence in sequences:
+            by_prefix.setdefault(sequence[:1], []).append(sequence)
+        groups = by_prefix.items()
 
     result = []
-    for key, sequences in groups.items():
+    for key, group in groups:
+        sequences = tuple(group)
         if not key or len(sequences) == 1:
             result.extend(sequences)
             continue
@@ -172,7 +181,12 @@ def factor_prefixes(alternatives):
                 break
             prefix = candidate
         tails = distinct(sequence[len(prefix):] for sequence in sequences)
-        nonempty = factor_prefixes(tuple(tail for tail in tails if tail))
+        if preserve_order and () in tails[:-1]:
+            # A greedy optional group would try the nonempty suffix first.
+            endings = factor_prefixes(tails, preserve_order=True)
+            result.append(prefix + (Group(endings),))
+            continue
+        nonempty = factor_prefixes(tuple(tail for tail in tails if tail), preserve_order=preserve_order)
         if nonempty:
             result.append(prefix + (Group(nonempty, '?' if () in tails else ''),))
         else:
@@ -258,11 +272,13 @@ def references(sequence):
             yield atom
 
 
-def reachable_parser_rules(grammar):
-    if ENTRY_RULE not in grammar:
-        return grammar
+def reachable_parser_rules(grammar, roots=None):
+    if roots is None:
+        if ENTRY_RULE not in grammar:
+            return grammar
+        roots = (ENTRY_RULE,)
     reachable = set()
-    pending = [ENTRY_RULE]
+    pending = list(roots)
     while pending:
         name = pending.pop()
         if name in reachable:
@@ -303,7 +319,83 @@ def recursive_prefixes(owner, grammar):
     return seen
 
 
-def left_corner_distances(alternatives, grammar, excluded):
+def semantic_contexts(source, grammar, preserve):
+    """Identify semantic rules and their immediate parse-tree parents."""
+    if not preserve:
+        return set(), set()
+    names = {name.decode('ascii') for line in SEMANTIC_RESTRICTION.findall(source)
+             for name in BNF_RULE_NAME.findall(line)}
+    # The converter lowercases BNF rule names in parser productions.
+    semantic_rules = (names | {name.lower() for name in names}) & grammar.keys()
+    callers = {name for name, body in grammar.items() if any(
+        symbol in semantic_rules for branch in body for symbol in references(branch)
+    )} if semantic_rules else set()
+    return semantic_rules, semantic_rules | callers
+
+
+def single_symbol(alternatives):
+    while len(alternatives) == 1 and len(alternatives[0]) == 1:
+        atom, = alternatives[0]
+        if isinstance(atom, str):
+            return atom
+        if atom.quantifier:
+            break
+        alternatives = atom.alternatives
+    return None
+
+
+def inline_parser_aliases(grammar, *, opaque_rules, immutable_rules, alias_callers):
+    entry = ENTRY_RULE if ENTRY_RULE in grammar else next(iter(grammar), None)
+    aliases = {name: target for name, body in grammar.items()
+               if name != entry and name not in opaque_rules
+               and (target := single_symbol(body)) is not None}
+    resolved = {}
+
+    def inline(atom):
+        if isinstance(atom, Group):
+            return Group(inline_body(atom.alternatives), atom.quantifier)
+        target = atom
+        path = set()
+        while target in aliases and target not in resolved:
+            if target in path:
+                raise ValueError(f'Cyclic parser alias: {target}')
+            path.add(target)
+            target = aliases[target]
+        target = resolved.get(target, target)
+        for name in path:
+            resolved[name] = target
+        return target
+
+    def inline_body(alternatives):
+        return tuple(tuple(inline(atom) for atom in branch) for branch in alternatives)
+
+    updated = {name: inline_body(body) if name not in immutable_rules
+               and (alias_callers is None or name in alias_callers) else body
+               for name, body in grammar.items()}
+    return updated, set(resolved)
+
+
+def finish_rewrites(grammar, *, inline_aliases, semantic_rules, opaque_rules,
+                    commented_rules, alias_callers):
+    roots = semantic_rules | {ENTRY_RULE} if ENTRY_RULE in grammar else None
+    inlined = set()
+    if inline_aliases:
+        before_inlining = reachable_parser_rules(grammar, roots)
+        # Keep a semantic node's own context and its immediate parent context.
+        grammar, inlined = inline_parser_aliases(
+            grammar, opaque_rules=opaque_rules, alias_callers=alias_callers,
+            immutable_rules=semantic_rules | commented_rules,
+        )
+        # A rule already unreachable before inlining was removed by pruning.
+        inlined &= before_inlining.keys()
+    if roots is None:
+        # Without the TPTP entry point, retain all rules except aliases that
+        # have been replaced and are no longer called by any retained rule.
+        roots = grammar.keys() - inlined
+    return grammar, reachable_parser_rules(grammar, roots), inlined
+
+
+def left_corner_distances(alternatives, grammar, excluded, opaque_rules):
     queue = deque((ref, 0) for ref in head_references(alternatives, grammar))
     distances = {}
     while queue:
@@ -311,11 +403,12 @@ def left_corner_distances(alternatives, grammar, excluded):
         if ref in distances or ref in excluded or depth > MAX_DEPTH:
             continue
         distances[ref] = depth
-        queue.extend((child, depth + 1) for child in head_references(grammar[ref], grammar))
+        if ref not in opaque_rules:
+            queue.extend((child, depth + 1) for child in head_references(grammar[ref], grammar))
     return distances
 
 
-def fold_alternatives(alternatives, prefix, grammar):
+def fold_alternatives(alternatives, prefix, grammar, *, preserve_order=False):
     """Use a named rule when all its alternatives occur as complete branches."""
     branches = grammar[prefix]
     if (len(branches) < 2 or () in branches or len(set(branches)) != len(branches)
@@ -323,6 +416,8 @@ def fold_alternatives(alternatives, prefix, grammar):
         return alternatives
     output = list(alternatives)
     first = min(output.index(branch) for branch in branches)
+    if preserve_order and alternatives[first:first + len(branches)] != branches:
+        return alternatives
     output = [branch for branch in output if branch not in branches]
     output.insert(first, (prefix,))
     return tuple(output)
@@ -332,7 +427,7 @@ class ExpansionLimit(ValueError):
     pass
 
 
-def reveal_prefix(owner, alternatives, prefix, grammar, nullable, atom_is_nullable):
+def reveal_prefix(owner, alternatives, prefix, grammar, nullable, atom_is_nullable, opaque_rules):
     dependencies = set()
     expanded = []
 
@@ -346,12 +441,12 @@ def reveal_prefix(owner, alternatives, prefix, grammar, nullable, atom_is_nullab
         suffix = tuple(rest)
         if isinstance(atom, Group):
             if atom.quantifier or prefix not in left_corner_distances(
-                    atom.alternatives, grammar, visiting):
+                    atom.alternatives, grammar, visiting, opaque_rules):
                 expanded.append(sequence)
                 return
             branches = atom.alternatives
-        elif atom in grammar and prefix in left_corner_distances(
-                grammar[atom], grammar, visiting | {atom}):
+        elif atom in grammar and atom not in opaque_rules and prefix in left_corner_distances(
+                grammar[atom], grammar, visiting | {atom}, opaque_rules):
             if atom in visiting:
                 raise ExpansionLimit()
             dependencies.add(atom)
@@ -370,7 +465,8 @@ def reveal_prefix(owner, alternatives, prefix, grammar, nullable, atom_is_nullab
         for branch in branches:
             expand(branch + suffix, depth + 1, visiting)
 
-    folded = fold_alternatives(alternatives, prefix, grammar)
+    folded = (alternatives if prefix in opaque_rules else
+              fold_alternatives(alternatives, prefix, grammar, preserve_order=bool(opaque_rules)))
     if folded != alternatives:
         dependencies.add(prefix)
     try:
@@ -378,6 +474,19 @@ def reveal_prefix(owner, alternatives, prefix, grammar, nullable, atom_is_nullab
             expand(sequence, 0, {owner})
     except ExpansionLimit:
         return None
+    if opaque_rules:
+        result = []
+        factored_any = False
+        for matches, group in groupby(expanded, key=lambda branch: branch[:1] == (prefix,)):
+            branches = tuple(group)
+            if matches and len(branches) > 1:
+                branches = factor_prefixes(branches, preserve_order=True)
+                factored_any = True
+            result.extend(branches)
+        if factored_any:
+            return Rewrite(tuple(result), frozenset(dependencies), f'factor shared {prefix}')
+        return None
+
     if sum(bool(branch) and branch[0] == prefix for branch in expanded) < 2:
         return None
     # Limit this rewrite to the chosen prefix. Other branches retain their order.
@@ -394,8 +503,9 @@ def reveal_prefix(owner, alternatives, prefix, grammar, nullable, atom_is_nullab
     return Rewrite(tuple(result), frozenset(dependencies), f'factor shared {prefix}')
 
 
-def candidates(name, grammar, preferred=None):
+def candidates(name, grammar, preferred=None, *, opaque_rules=frozenset()):
     alternatives = grammar[name]
+    preserve_order = bool(opaque_rules)
     nullable, atom_is_nullable = nullable_rules(grammar)
     loop = list_as_loop(name, alternatives, nullable, atom_is_nullable)
     if loop is not None:
@@ -408,22 +518,26 @@ def candidates(name, grammar, preferred=None):
         loop = right_list_as_loop(name, alternatives, nullable, atom_is_nullable)
         if loop is not None:
             yield Rewrite(loop, frozenset(), 'convert homogeneous right-recursive list to a loop', True)
-        direct = factor_prefixes(alternatives)
+        direct = factor_prefixes(alternatives, preserve_order=preserve_order)
         if direct != alternatives:
             yield Rewrite(direct, frozenset(), 'factor explicit prefixes')
 
-    per_branch = [left_corner_distances((branch,), grammar, {name}) for branch in alternatives]
+    per_branch = [left_corner_distances((branch,), grammar, {name}, opaque_rules)
+                  for branch in alternatives]
     prefixes = distinct(prefix for distances in per_branch for prefix in distances)
     recursive = recursive_prefixes(name, grammar)
     score = {}
     for prefix in prefixes:
         hits = [distances[prefix] for distances in per_branch if prefix in distances]
-        foldable = fold_alternatives(alternatives, prefix, grammar) != alternatives
+        foldable = (prefix not in opaque_rules
+                    and fold_alternatives(alternatives, prefix, grammar,
+                                          preserve_order=preserve_order) != alternatives)
         if len(hits) >= 2 or (hits and foldable):
             score[prefix] = (not foldable, prefix not in recursive, -len(hits), sum(hits))
     ranked = sorted(score, key=score.get)[:MAX_CANDIDATES] if preferred is None else [preferred]
     for prefix in ranked:
-        proposed = reveal_prefix(name, alternatives, prefix, grammar, nullable, atom_is_nullable)
+        proposed = reveal_prefix(name, alternatives, prefix, grammar, nullable, atom_is_nullable,
+                                 opaque_rules)
         if proposed is not None and proposed.alternatives != alternatives:
             yield proposed
 
@@ -533,11 +647,14 @@ def preserves_literal_order(order, fixed_orders):
                for group in fixed_orders)
 
 
-def factor_rules(rules, selected, verifier, *, whole_grammar=False, fixed_orders=(), edits=None):
+def factor_rules(rules, selected, verifier, *, whole_grammar=False, fixed_orders=(), edits=None,
+                 semantic_rules=frozenset(), opaque_rules=frozenset()):
     grammar = {name: rule.alternatives for name, rule in rules.items()}
     fixed_literals = {literal for group in fixed_orders for literal in group}
     proof_count = 0
     for name, preferred in selected:
+        if name in semantic_rules:
+            continue
         if rules[name].has_comment:
             print(f'{name}: skipped rule containing a comment', file=sys.stderr)
             continue
@@ -546,7 +663,7 @@ def factor_rules(rules, selected, verifier, *, whole_grammar=False, fixed_orders
         deadline = time.monotonic() + verifier.timeout + 3 if whole_grammar else None
         for _ in range(visits):
             accepted = None
-            for proposal in candidates(name, grammar, preferred):
+            for proposal in candidates(name, grammar, preferred, opaque_rules=opaque_rules):
                 attempt = grammar[name], proposal
                 if attempt in tried:
                     continue
@@ -573,7 +690,8 @@ def factor_rules(rules, selected, verifier, *, whole_grammar=False, fixed_orders
     return grammar, proof_count
 
 
-def render_edits(original, rules, updated, reachable, baseline_lexer, fixed_orders):
+def render_edits(original, rules, updated, reachable, baseline_lexer, fixed_orders, *,
+                 inlined_aliases=frozenset()):
     # The ANTLR tool's source ranges count UTF-16 code units.
     source = original.decode('utf-8').encode('utf-16-le')
     newline = '\r\n' if b'\r\n' in original else '\n'
@@ -589,7 +707,9 @@ def render_edits(original, rules, updated, reachable, baseline_lexer, fixed_orde
         if name not in reachable:
             body = ''.join('// ' + line if line.strip() else line
                            for line in body.splitlines(keepends=True))
-            body = f'// Unreachable from {ENTRY_RULE} after optimization.' + newline + body
+            reason = ('Parser alias inlined during optimization.' if name in inlined_aliases
+                      else f'Unreachable from {ENTRY_RULE} after optimization.')
+            body = f'// {reason}' + newline + body
             # Keep any other declaration or text on the same source line active.
             previous_line = prefix.decode('utf-16-le').rsplit('\n', 1)[-1].rsplit('\r', 1)[-1]
             if previous_line.strip():
@@ -598,11 +718,11 @@ def render_edits(original, rules, updated, reachable, baseline_lexer, fixed_orde
                 body += newline
         source = prefix + body.encode('utf-16-le') + suffix
 
-    if reachable.keys() != updated.keys():
+    if inlined_aliases or reachable.keys() != updated.keys():
         implicit_literals = {literal for _, literal in baseline_lexer.implicit_rules}
         order = literal_order(reachable, implicit_literals)
         if len(order) != len(implicit_literals) or not preserves_literal_order(order, fixed_orders):
-            # Preserve implicit tokens and their priorities even if the parser no longer uses them.
+            # Preserve implicit tokens and their priorities after inlining or pruning.
             position = 2 * baseline_lexer.first_rule_start
             lines = [f'{name} : {literal} ;' for name, literal in baseline_lexer.implicit_rules]
             declarations = newline.join(['', '// Lexer literals retained after pruning.', *lines, ''])
@@ -626,8 +746,14 @@ def encode_group(group):
     return group.alternatives, group.quantifier
 
 
-def proof_log(edits, *, prune_unreachable=False):
-    lines = [json.dumps({'version': 2 if prune_unreachable else 1})]
+def proof_log(edits, *, prune_unreachable=False, inline_aliases=False,
+              preserve_semantic_rules=False, alias_callers=None):
+    if inline_aliases or preserve_semantic_rules:
+        header = {'version': 3, 'inline_aliases': inline_aliases,
+                  'preserve_semantic_rules': preserve_semantic_rules, 'alias_callers': alias_callers}
+    else:
+        header = {'version': 2 if prune_unreachable else 1}
+    lines = [json.dumps(header)]
     for name, rewrite in edits:
         lines.append(json.dumps({
             'rule': name,
@@ -668,7 +794,8 @@ def resolve_verifier_jar(path):
 
 
 def factor(source, destination, jar, verifier_jar, specifications=(),
-           timeout=DEFAULT_PROOF_TIMEOUT, *, log=None):
+           timeout=DEFAULT_PROOF_TIMEOUT, *, log=None, inline_aliases=True,
+           preserve_semantic_rules=False):
     source = source.resolve()
     jar = jar.resolve()
     verifier_jar = resolve_verifier_jar(verifier_jar)
@@ -697,21 +824,43 @@ def factor(source, destination, jar, verifier_jar, specifications=(),
         fixed_orders = tuple(tuple(group) for group in json.loads(baseline_lexer.signature[0]))
         verifier = Verifier.from_jar(verifier_jar, work, timeout)
         edits = [] if log is not None else None
+        selected = select_rules(specifications, rules)
+        alias_callers = {name for name, _ in selected} if specifications else None
+        baseline = {name: rule.alternatives for name, rule in rules.items()}
+        semantic_rules, opaque_rules = semantic_contexts(original, baseline, preserve_semantic_rules)
         grammar, count = factor_rules(
-            rules, select_rules(specifications, rules), verifier,
+            rules, selected, verifier,
             whole_grammar=not specifications, fixed_orders=fixed_orders if not specifications else (),
-            edits=edits,
+            edits=edits, semantic_rules=semantic_rules, opaque_rules=opaque_rules,
         )
-        reachable = reachable_parser_rules(grammar)
-        output = render_edits(original, rules, grammar, reachable, baseline_lexer, fixed_orders)
+        grammar, reachable, inlined_aliases = finish_rewrites(
+            grammar, inline_aliases=inline_aliases, semantic_rules=semantic_rules,
+            opaque_rules=opaque_rules, alias_callers=alias_callers,
+            commented_rules={name for name, rule in rules.items() if rule.has_comment},
+        )
+        output = render_edits(original, rules, grammar, reachable, baseline_lexer, fixed_orders,
+                              inlined_aliases=inlined_aliases)
         after.write_bytes(output)
         check_output(jar, after, reader, reachable, baseline_artifacts, baseline_lexer.signature)
 
     outputs = []
     if log is not None:
-        outputs.append((log, proof_log(edits, prune_unreachable=ENTRY_RULE in grammar)))
+        outputs.append((log, proof_log(
+            edits, prune_unreachable=ENTRY_RULE in grammar, inline_aliases=inline_aliases,
+            preserve_semantic_rules=preserve_semantic_rules,
+            alias_callers=sorted(alias_callers) if alias_callers is not None else None)))
     publish([*outputs, (destination, output)])
     return count
+
+
+def add_rewrite_options(parser, *, use_defaults=True):
+    parser.add_argument('--inline-aliases', action=argparse.BooleanOptionalAction,
+                        default=True if use_defaults else None,
+                        help='inline single-symbol parser rules (default: enabled)')
+    parser.add_argument('--preserve-semantic-rules', action=argparse.BooleanOptionalAction,
+                        default=False if use_defaults else None,
+                        help='retain rules named in :== restrictions and their '
+                        'immediate parse-tree parents (default: disabled)')
 
 
 def main():
@@ -726,13 +875,15 @@ def main():
     parser.add_argument('--rule', action='append', default=[], metavar='RULE[=PREFIX]',
                         help='focus on selected rules (default: scan every parser rule)')
     parser.add_argument('--proof-timeout', type=int, default=DEFAULT_PROOF_TIMEOUT, metavar='SECONDS')
+    add_rewrite_options(parser)
     args = parser.parse_args()
     if args.proof_timeout < 1:
         parser.error('--proof-timeout must be positive')
     try:
         count = factor(args.input, args.output, args.antlr_jar,
                        args.verifier_jar, args.rule, args.proof_timeout,
-                       log=args.proof_log)
+                       log=args.proof_log, inline_aliases=args.inline_aliases,
+                       preserve_semantic_rules=args.preserve_semantic_rules)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Factoring failed: {error}\n')
     print(f'Wrote {args.output} with {count} EPFL-verified rewrite(s) and equivalent tokenization.')
