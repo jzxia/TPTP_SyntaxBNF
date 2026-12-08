@@ -1,9 +1,9 @@
 # Automatic ANTLR grammar optimization
 
 The postprocessor optimizes the parser rules in the combined ANTLR grammar
-emitted by `bnf2antlr_meta.py`. Each accepted rewrite requires an equivalence
-proof from EPFL GrammarComparison. The resulting grammar works with stock
-ANTLR 4.13.2.
+emitted by `bnf2antlr_meta.py`. EPFL GrammarComparison proves prefix and list
+rewrites. Alias inlining substitutes a rule's sole symbol at each call site.
+The resulting grammar works with stock ANTLR 4.13.2.
 
 ## Rewrite strategies
 
@@ -32,17 +32,26 @@ Every repetition introduced by these strategies must consume input. For
 recursive rewrites, the proof compares the recursive rule directly with the
 loop and treats unchanged element and separator rules as shared symbols.
 
-After the rewrites, the postprocessor follows parser rule references from
-`tptp_file` and comments out each unreachable parser rule in place. This
-also applies to focused scans. When pruning would drop an implicit token
-or change its priority, the postprocessor declares the implicit literals as
-lexer rules to preserve tokenization.
+After rewriting and inlining, the postprocessor follows parser rule references
+from `tptp_file` and any protected semantic rules. It comments out unreachable
+parser rules in place, including after focused scans. Declarations removed by
+alias inlining get the comment `Parser alias inlined during optimization.`
+When inlining or pruning would drop an implicit token or change its priority,
+the postprocessor declares the implicit literals as lexer rules to preserve
+tokenization.
 
-## Current TPTP run
+## Checked-in TPTP grammar
 
-The default whole-grammar pass on `SyntaxBNF-v10.0.0.2` produced the
-following counts across 67 edited rules. The totals count logged proposals.
-A rule can receive several accepted edits.
+The checked-in grammar uses the default whole-grammar pass on
+`SyntaxBNF-v10.0.0.2`. The proof log records 88 EPFL-verified rewrites. Alias
+inlining removes 35 alias declarations, and 152 parser rules remain active.
+The grammar keeps all 66 `:==` restrictions as comments.
+
+### Earlier run without alias inlining
+
+The earlier whole-grammar run used the configuration now available with
+`--no-inline-aliases`. The following counts cover the 67 rules rewritten
+in both runs. A rule can receive several edits.
 
 | Strategy | Proposed | Accepted |
 | --- | ---: | ---: |
@@ -54,11 +63,11 @@ A rule can receive several accepted edits.
 
 The right-recursive rewrites cover 14 comma-separated lists and the THF
 mapping-type chain. They replace earlier prefix-only edits on those same
-rules. The new CNF disjunction loop accounts for the one additional edit
-in the proof log. The final pass comments out 43 unreachable parser rules,
+rules. The CNF disjunction loop accounts for one additional edit in that
+run. The final pass comments out 43 unreachable parser rules,
 leaving 187 active.
 
-### VS Code syntax checks
+### VS Code syntax checks on the earlier run
 
 On the extension's `tptp/parseWithAntlr` request, the 4.2 MB corpus problem
 `HWV064+1.p` overflowed the parser stack on its 32,896-variable list before
@@ -69,8 +78,8 @@ live validator. [Language server harness](evaluation/benchmark.mjs)
 A synthetic THF type with 32,768 arrows also went from a stack overflow to
 a successful parse. On the 4.0 MB CNF problem `SYN816-1.p`, the median
 syntax-check time went from 0.96 s to 0.85 s across three runs per variant.
-Rebenchmarking the hand-tuned THF and TFF formula rewrites against the
-current generic pass gave mixed timings across `ITP290^1.p`,
+Rebenchmarking the hand-tuned THF and TFF formula rewrites against that
+generic pass gave mixed timings across `ITP290^1.p`,
 `ITP232_3.p`, and `SWW766_1.p`. The earlier formula lookahead gains are
 covered by the prefix rewrites in the generic pass.
 
@@ -121,9 +130,27 @@ python3 "$postprocessor/factor.py" \
   -o "$work/factored/TPTP.g4" --proof-log "$work/factored/TPTP.proof.jsonl"
 ```
 
+These options apply to the standalone postprocessor and the converter's
+`--factor` option.
+
+- **`--inline-aliases`** replaces calls to single-symbol parser rules such as
+  `constant : functor`, where the symbol can be a parser rule, token, or literal.
+  It follows alias chains and inlines calls inside EBNF groups. The entry rule
+  stays available. This pass is enabled by default. Use `--no-inline-aliases`
+  to disable it.
+- **`--preserve-semantic-rules`** is opt-in. It finds parser rule names on either
+  side of `:==` restrictions emitted as comments. It preserves those rules' definitions
+  and retains them and their dependencies during pruning. Factoring and alias
+  inlining keep their immediate caller contexts as named rules. The verifier
+  compares calls to protected contexts as shared symbols, so prefix factoring
+  and list rewrites can still operate around them. Prefix factoring preserves
+  alternative order when there are protected contexts. Start with the raw
+  grammar to preserve the contexts defined by the converter.
+
 The default pass scans parser rules in source order and can revisit a rule
 when an edit exposes another rewrite. To focus on specific rules, repeat
 `--rule RULE` or use `--rule RULE=PREFIX` with a parser rule as the prefix.
+With a focused scan, alias inlining updates calls in the selected rules.
 `--proof-timeout` sets the per-comparison budget (eight seconds by default).
 During a whole-grammar pass, proposals for a rule share that budget plus
 three seconds for startup. The time budget can affect which edits are reached.
@@ -182,12 +209,13 @@ and eight focused THF examples. The token streams agreed on token aliases,
 text, channels, and source positions after accounting for the new IDs.
 
 Each output file is replaced atomically. Factoring preserves syntactic
-acceptance through EOF. Parse tree shape and error diagnostics can change.
+acceptance through EOF. Parse tree structure outside the protected contexts
+and error diagnostics can change.
 
 ## Replay the checked-in grammar
 
 The checked-in [optimized grammar](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.g4)
-has 88 verified edits in its [proof log](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl).
+has 88 EPFL-verified edits in its [proof log](../../ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl).
 Generate a baseline under the same grammar name so ANTLR embeds the same
 class and file names in both lexers.
 
@@ -200,9 +228,10 @@ python3 "$postprocessor/verify_factoring.py" \
   BNFMetaGrammar/ANTLRGrammar/converted_by_meta/TPTP_optimized.proof.jsonl
 ```
 
-Replay checks the recorded edits in order. Version 2 proof logs also replay
-the reachability pass before checking the final grammar and lexer artifacts.
-Replay still accepts version 1 logs for grammars without the pass.
+Replay checks the recorded EPFL edits in order. Version 3 logs record the
+optimization options so replay can apply the same semantic protection, alias
+substitution, and reachability rules before checking the final grammar and
+lexer artifacts. Replay also accepts version 1 and 2 logs.
 It exits with an error if a proof fails, times out,
 or returns an inconclusive result. Its default per-comparison budget is
 30 seconds.

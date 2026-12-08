@@ -1,4 +1,4 @@
-{"version": 2}
+{"version": 3, "inline_aliases": true, "preserve_semantic_rules": false, "alias_callers": null}
 {"rule": "formula_role", "dependencies": [], "recursive": false, "alternatives": [["lower_word_token", [[["'-'", "general_term"]], "?"]]]}
 {"rule": "thf_formula", "dependencies": ["atomic_type", "thf_atom_typing", "thf_subtype"], "recursive": false, "alternatives": [["thf_logic_formula"], ["typeable_atom", [[["':'", "thf_top_level_type"], ["subtype_sign", "atomic_type"]], ""]], ["'('", "thf_atom_typing", "')'"], ["defined_constant", "subtype_sign", "atomic_type"], ["system_type", "subtype_sign", "atomic_type"]]}
 {"rule": "thf_logic_formula", "dependencies": ["thf_and_formula", "thf_apply_formula", "thf_binary_formula", "thf_binary_list", "thf_binary_pair", "thf_or_formula", "thf_unit_formula"], "recursive": false, "alternatives": [["thf_unit_formula", [[["nonassoc_connective", "thf_unit_formula"], [[[["Vline", "thf_unit_formula"]], "+"]], [[[["'&'", "thf_unit_formula"]], "+"]], [[[["'@'", "thf_unit_formula"]], "+"]]], "?"]], ["thf_binary_type"], ["thf_definition"], ["thf_sequent"]]}

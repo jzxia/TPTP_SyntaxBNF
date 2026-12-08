@@ -24,12 +24,13 @@ annotated_formula
     ;
 
 tpi_annotated
-    : 'tpi' '(' name ',' formula_role ',' tpi_formula annotations ')' '.'
+    : 'tpi' '(' name ',' formula_role ',' fof_formula annotations ')' '.'
     ;
 
-tpi_formula
-    : fof_formula
-    ;
+// Parser alias inlined during optimization.
+// tpi_formula
+//     : fof_formula
+//     ;
 
 thf_annotated
     : 'thf' '(' name ',' formula_role ',' thf_formula annotations ')' '.'
@@ -62,32 +63,32 @@ formula_role
 
 thf_formula
     : thf_logic_formula
-    | typeable_atom (':' thf_top_level_type | subtype_sign atomic_type)
+    | typeable_atom (':' thf_top_level_type | '<<' atomic_type)
     | '(' thf_atom_typing ')'
-    | defined_constant subtype_sign atomic_type
-    | system_type subtype_sign atomic_type
+    | Dollar_word '<<' atomic_type
+    | Dollar_dollar_word '<<' atomic_type
     ;
 
 thf_logic_formula
-    : thf_quantified_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
-    | thf_atomic_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+ | identical thf_logic_formula)
-    | variable ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
-    | '(' thf_logic_formula ')' ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
+    : thf_quantified_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
+    | thf_atomic_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+ | '==' thf_logic_formula)
+    | Upper_word ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
+    | '(' thf_logic_formula ')' ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
     | thf_prefix_unary (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?
     | thf_sequent
     ;
 
 // Unreachable from tptp_file after optimization.
 // thf_binary_formula
-//     : thf_quantified_formula (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
-//     | thf_atomic_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+) | infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+) | defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+))
-//     | variable (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
-//     | '(' thf_logic_formula ')' (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
+//     : thf_quantified_formula (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
+//     | thf_atomic_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+) | '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+) | '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+))
+//     | Upper_word (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
+//     | '(' thf_logic_formula ')' (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
 //     | thf_prefix_unary (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     | variable infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     | '(' thf_logic_formula ')' infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     | variable defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     | '(' thf_logic_formula ')' defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
+//     | Upper_word '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
+//     | '(' thf_logic_formula ')' '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
+//     | Upper_word '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
+//     | '(' thf_logic_formula ')' '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
 //     ;
 
 // Unreachable from tptp_file after optimization.
@@ -117,9 +118,9 @@ thf_logic_formula
 
 thf_unit_formula
     : thf_quantified_formula
-    | thf_atomic_formula (infix_inequality thf_unitary_term | defined_infix_pred thf_unitary_term)?
-    | variable (infix_inequality thf_unitary_term | defined_infix_pred thf_unitary_term)?
-    | '(' thf_logic_formula ')' (infix_inequality thf_unitary_term | defined_infix_pred thf_unitary_term)?
+    | thf_atomic_formula ('!=' thf_unitary_term | '=' thf_unitary_term)?
+    | Upper_word ('!=' thf_unitary_term | '=' thf_unitary_term)?
+    | '(' thf_logic_formula ')' ('!=' thf_unitary_term | '=' thf_unitary_term)?
     | thf_prefix_unary
     ;
 
@@ -131,7 +132,7 @@ thf_preunit_formula
 thf_unitary_formula
     : thf_quantified_formula
     | thf_atomic_formula
-    | variable
+    | Upper_word
     | '(' thf_logic_formula ')'
     ;
 
@@ -148,7 +149,7 @@ thf_variable_list
     ;
 
 thf_typed_variable
-    : variable ':' thf_top_level_type
+    : Upper_word ':' thf_top_level_type
     ;
 
 // Unreachable from tptp_file after optimization.
@@ -163,29 +164,29 @@ thf_prefix_unary
 
 // Unreachable from tptp_file after optimization.
 // thf_infix_unary
-//     : thf_unitary_term infix_inequality thf_unitary_term
+//     : thf_unitary_term '!=' thf_unitary_term
 //     ;
 
 thf_atomic_formula
-    : functor ('(' thf_arguments ')')?
+    : atomic_word ('(' thf_formula_list ')')?
     | thf_tuple
-    | defined_functor ('(' thf_arguments ')')?
+    | Dollar_word ('(' thf_formula_list ')')?
     | thf_defined_term
     | '(' thf_conn_term ')'
     | nhf_long_connective
     | thf_let
-    | system_functor ('(' thf_arguments ')')?
+    | Dollar_dollar_word ('(' thf_formula_list ')')?
     ;
 
 // Unreachable from tptp_file after optimization.
 // thf_plain_atomic
-//     : constant
+//     : atomic_word
 //     | thf_tuple
 //     ;
 
 // Unreachable from tptp_file after optimization.
 // thf_defined_atomic
-//     : defined_constant
+//     : Dollar_word
 //     | thf_defined_term
 //     | '(' thf_conn_term ')'
 //     | nhf_long_connective
@@ -199,12 +200,12 @@ thf_defined_term
 
 // Unreachable from tptp_file after optimization.
 // thf_defined_infix
-//     : thf_unitary_term defined_infix_pred thf_unitary_term
+//     : thf_unitary_term '=' thf_unitary_term
 //     ;
 
 // Unreachable from tptp_file after optimization.
 // thf_system_atomic
-//     : system_constant
+//     : Dollar_dollar_word
 //     ;
 
 thf_let
@@ -226,7 +227,7 @@ thf_let_defns
     ;
 
 thf_let_defn
-    : thf_logic_formula assignment thf_logic_formula
+    : thf_logic_formula ':=' thf_logic_formula
     ;
 
 thf_let_defn_list
@@ -235,15 +236,15 @@ thf_let_defn_list
 
 thf_unitary_term
     : thf_atomic_formula
-    | variable
+    | Upper_word
     | '(' thf_logic_formula ')'
     ;
 
 thf_conn_term
     : nonassoc_connective
     | assoc_connective
-    | infix_equality
-    | infix_inequality
+    | '='
+    | '!='
     | thf_unary_connective
     ;
 
@@ -253,14 +254,15 @@ thf_tuple
 
 // Unreachable from tptp_file after optimization.
 // thf_fof_function
-//     : defined_functor '(' thf_arguments ')'
-//     | system_functor '(' thf_arguments ')'
-//     | functor '(' thf_arguments ')'
+//     : Dollar_word '(' thf_formula_list ')'
+//     | Dollar_dollar_word '(' thf_formula_list ')'
+//     | atomic_word '(' thf_formula_list ')'
 //     ;
 
-thf_arguments
-    : thf_formula_list
-    ;
+// Parser alias inlined during optimization.
+// thf_arguments
+//     : thf_formula_list
+//     ;
 
 thf_formula_list
     : thf_logic_formula comma_thf_logic_formula*
@@ -276,16 +278,17 @@ thf_atom_typing
     ;
 
 thf_top_level_type
-    : thf_quantified_formula (Arrow (thf_unitary_type | thf_mapping_type) | ('@' thf_unit_formula)+)?
-    | thf_atomic_formula (Arrow (thf_unitary_type | thf_mapping_type) | (infix_inequality thf_unitary_term | defined_infix_pred thf_unitary_term)? ('@' thf_unit_formula)+)?
-    | variable (Arrow (thf_unitary_type | thf_mapping_type) | (infix_inequality thf_unitary_term | defined_infix_pred thf_unitary_term)? ('@' thf_unit_formula)+)?
-    | '(' thf_logic_formula ')' (Arrow (thf_unitary_type | thf_mapping_type) | (infix_inequality thf_unitary_term | defined_infix_pred thf_unitary_term)? ('@' thf_unit_formula)+)?
+    : thf_quantified_formula (Arrow (thf_unitary_formula | thf_mapping_type) | ('@' thf_unit_formula)+)?
+    | thf_atomic_formula (Arrow (thf_unitary_formula | thf_mapping_type) | ('!=' thf_unitary_term | '=' thf_unitary_term)? ('@' thf_unit_formula)+)?
+    | Upper_word (Arrow (thf_unitary_formula | thf_mapping_type) | ('!=' thf_unitary_term | '=' thf_unitary_term)? ('@' thf_unit_formula)+)?
+    | '(' thf_logic_formula ')' (Arrow (thf_unitary_formula | thf_mapping_type) | ('!=' thf_unitary_term | '=' thf_unitary_term)? ('@' thf_unit_formula)+)?
     | thf_prefix_unary ('@' thf_unit_formula)+
     ;
 
-thf_unitary_type
-    : thf_unitary_formula
-    ;
+// Parser alias inlined during optimization.
+// thf_unitary_type
+//     : thf_unitary_formula
+//     ;
 
 // Unreachable from tptp_file after optimization.
 // thf_apply_type
@@ -294,53 +297,53 @@ thf_unitary_type
 
 // Unreachable from tptp_file after optimization.
 // thf_binary_type
-//     : thf_unitary_type (Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
+//     : thf_unitary_formula (Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
 //     ;
 
 thf_mapping_type
-    : thf_unitary_type (Arrow thf_unitary_type)+
+    : thf_unitary_formula (Arrow thf_unitary_formula)+
     ;
 
 // Unreachable from tptp_file after optimization.
 // thf_xprod_type
-//     : thf_unitary_type (Star thf_unitary_type)+
+//     : thf_unitary_formula (Star thf_unitary_formula)+
 //     ;
 
 // Unreachable from tptp_file after optimization.
 // thf_union_type
-//     : thf_unitary_type (Plus thf_unitary_type)+
+//     : thf_unitary_formula (Plus thf_unitary_formula)+
 //     ;
 
 // Unreachable from tptp_file after optimization.
 // thf_subtype
-//     : atomic_type subtype_sign atomic_type
+//     : atomic_type '<<' atomic_type
 //     ;
 
 thf_definition
-    : thf_atomic_formula identical thf_logic_formula
+    : thf_atomic_formula '==' thf_logic_formula
     ;
 
 thf_sequent
-    : thf_tuple gentzen_arrow thf_tuple
+    : thf_tuple '-->' thf_tuple
     ;
 
 tff_formula
     : tff_logic_formula
-    | typeable_atom (':' tff_top_level_type | subtype_sign atomic_type)
+    | typeable_atom (':' tff_top_level_type | '<<' atomic_type)
     | '(' tff_atom_typing ')'
-    | defined_constant subtype_sign atomic_type
-    | system_type subtype_sign atomic_type
+    | Dollar_word '<<' atomic_type
+    | Dollar_dollar_word '<<' atomic_type
     ;
 
 tff_logic_formula
     : tff_quantified_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
-    | tff_atomic_formula ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | identical tff_term)
-    | txf_unitary_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
-    | '(' tff_logic_formula ')' ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | tff_atomic_formula ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '==' tff_term)
+    | Upper_word (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
+    | '(' tff_logic_formula ')' ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
     | tff_prefix_unary (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
-    | defined_term (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
-    | txf_tuple (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
-    | variable (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | defined_term ('!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | txf_tuple ('!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | Upper_word ('!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
     | txf_sequent
     ;
 
@@ -371,12 +374,12 @@ tff_logic_formula
 
 tff_unit_formula
     : tff_quantified_formula
-    | tff_atomic_formula (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)?
-    | variable ((infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term))?
-    | '(' tff_logic_formula ')' (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)?
+    | tff_atomic_formula ('!=' tff_unitary_term | '=' tff_unitary_term)?
+    | Upper_word (('!=' tff_unitary_term | '=' tff_unitary_term))?
+    | '(' tff_logic_formula ')' ('!=' tff_unitary_term | '=' tff_unitary_term)?
     | tff_prefix_unary
-    | defined_term (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)
-    | txf_tuple (infix_inequality tff_unitary_term | defined_infix_pred tff_unitary_term)
+    | defined_term ('!=' tff_unitary_term | '=' tff_unitary_term)
+    | txf_tuple ('!=' tff_unitary_term | '=' tff_unitary_term)
     ;
 
 tff_preunit_formula
@@ -387,13 +390,14 @@ tff_preunit_formula
 tff_unitary_formula
     : tff_quantified_formula
     | tff_atomic_formula
-    | txf_unitary_formula
+    | Upper_word
     | '(' tff_logic_formula ')'
     ;
 
-txf_unitary_formula
-    : variable
-    ;
+// Parser alias inlined during optimization.
+// txf_unitary_formula
+//     : Upper_word
+//     ;
 
 tff_quantified_formula
     : tff_quantifier '[' tff_variable_list ']' ':' tff_unit_formula
@@ -404,12 +408,12 @@ tff_variable_list
     ;
 
 tff_variable
-    : variable (':' tff_atomic_type)?
+    : Upper_word (':' tff_atomic_type)?
     ;
 
 // Unreachable from tptp_file after optimization.
 // tff_typed_variable
-//     : variable ':' tff_atomic_type
+//     : Upper_word ':' tff_atomic_type
 //     ;
 
 // Unreachable from tptp_file after optimization.
@@ -424,36 +428,37 @@ tff_prefix_unary
 
 // Unreachable from tptp_file after optimization.
 // tff_infix_unary
-//     : tff_unitary_term infix_inequality tff_unitary_term
+//     : tff_unitary_term '!=' tff_unitary_term
 //     ;
 
 tff_atomic_formula
     : tff_plain_atomic
-    | tff_defined_atomic
+    | tff_defined_plain
     | tff_system_atomic
     ;
 
 tff_plain_atomic
-    : functor ('(' tff_arguments ')')?
+    : atomic_word ('(' tff_arguments ')')?
     ;
 
-tff_defined_atomic
-    : tff_defined_plain
-    ;
+// Parser alias inlined during optimization.
+// tff_defined_atomic
+//     : tff_defined_plain
+//     ;
 
 tff_defined_plain
-    : defined_functor ('(' tff_arguments ')')?
+    : Dollar_word ('(' tff_arguments ')')?
     | nxf_atom
     | txf_let
     ;
 
 // Unreachable from tptp_file after optimization.
 // tff_defined_infix
-//     : tff_unitary_term defined_infix_pred tff_unitary_term
+//     : tff_unitary_term '=' tff_unitary_term
 //     ;
 
 tff_system_atomic
-    : system_functor ('(' tff_arguments ')')?
+    : Dollar_dollar_word ('(' tff_arguments ')')?
     ;
 
 txf_let
@@ -475,7 +480,7 @@ txf_let_defns
     ;
 
 txf_let_defn
-    : txf_let_lhs assignment tff_term
+    : txf_let_lhs ':=' tff_term
     ;
 
 txf_let_lhs
@@ -493,19 +498,19 @@ nxf_atom
 
 tff_term
     : tff_quantified_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
-    | tff_atomic_formula ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | identical tff_term)
-    | variable ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?))
-    | '(' tff_logic_formula ')' ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | tff_atomic_formula ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '==' tff_term)
+    | Upper_word ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | ('!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?))
+    | '(' tff_logic_formula ')' ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
     | tff_prefix_unary (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
-    | defined_term ((infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?))?
-    | txf_tuple ((infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?) | gentzen_arrow txf_tuple)?
+    | defined_term (('!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?))?
+    | txf_tuple (('!=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | '=' tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?) | '-->' txf_tuple)?
     ;
 
 tff_unitary_term
     : tff_atomic_formula
     | defined_term
     | txf_tuple
-    | variable
+    | Upper_word
     | '(' tff_logic_formula ')'
     ;
 
@@ -554,9 +559,9 @@ tff_unitary_type
     ;
 
 tff_atomic_type
-    : type_functor ('(' tff_type_arguments ')')?
-    | defined_type
-    | variable
+    : atomic_word ('(' tff_type_arguments ')')?
+    | Dollar_word
+    | Upper_word
     | '(' tff_atomic_type ')'
     | txf_tuple_type
     ;
@@ -583,15 +588,15 @@ tff_type_list
 
 // Unreachable from tptp_file after optimization.
 // tff_subtype
-//     : atomic_type subtype_sign atomic_type
+//     : atomic_type '<<' atomic_type
 //     ;
 
 txf_definition
-    : tff_atomic_formula identical tff_term
+    : tff_atomic_formula '==' tff_term
     ;
 
 txf_sequent
-    : txf_tuple gentzen_arrow txf_tuple
+    : txf_tuple '-->' txf_tuple
     ;
 
 nhf_long_connective
@@ -604,12 +609,13 @@ nhf_parameter_list
 
 nhf_parameter
     : ntf_index
-    | nhf_key_pair
+    | thf_definition
     ;
 
-nhf_key_pair
-    : thf_definition
-    ;
+// Parser alias inlined during optimization.
+// nhf_key_pair
+//     : thf_definition
+//     ;
 
 nxf_long_connective
     : '{' ntf_connective_name ('}' | '(' nxf_parameter_list ')' '}')
@@ -621,21 +627,23 @@ nxf_parameter_list
 
 nxf_parameter
     : ntf_index
-    | nxf_key_pair
+    | txf_definition
     ;
 
-nxf_key_pair
-    : txf_definition
-    ;
+// Parser alias inlined during optimization.
+// nxf_key_pair
+//     : txf_definition
+//     ;
 
 ntf_connective_name
-    : ntf_defined_connective
-    | atomic_system_word
+    : Dollar_word
+    | Dollar_dollar_word
     ;
 
-ntf_defined_connective
-    : atomic_defined_word
-    ;
+// Parser alias inlined during optimization.
+// ntf_defined_connective
+//     : Dollar_word
+//     ;
 
 ntf_index
     : Hash tff_unitary_term
@@ -698,24 +706,24 @@ fof_logic_formula
 
 // Unreachable from tptp_file after optimization.
 // fof_unary_formula
-//     : unary_connective fof_unit_formula
+//     : '~' fof_unit_formula
 //     | fof_infix_unary
 //     ;
 
 // Unreachable from tptp_file after optimization.
 // fof_infix_unary
-//     : fof_term infix_inequality fof_term
+//     : fof_term '!=' fof_term
 //     ;
 
 fof_unit_formula
     : fof_quantified_formula
-    | fof_plain_term ((defined_infix_pred fof_term | infix_inequality fof_term))?
-    | fof_defined_plain_formula
-    | fof_defined_term (defined_infix_pred fof_term | infix_inequality fof_term)
-    | fof_system_term ((defined_infix_pred fof_term | infix_inequality fof_term))?
-    | variable (defined_infix_pred fof_term | infix_inequality fof_term)
+    | fof_plain_term (('=' fof_term | '!=' fof_term))?
+    | fof_defined_plain_term
+    | fof_defined_term ('=' fof_term | '!=' fof_term)
+    | fof_system_term (('=' fof_term | '!=' fof_term))?
+    | Upper_word ('=' fof_term | '!=' fof_term)
     | '(' fof_logic_formula ')'
-    | unary_connective fof_unit_formula
+    | '~' fof_unit_formula
     ;
 
 // Unreachable from tptp_file after optimization.
@@ -730,15 +738,15 @@ fof_quantified_formula
     ;
 
 fof_variable_list
-    : variable (',' variable)*
+    : Upper_word (',' Upper_word)*
     ;
 
 fof_atomic_formula
-    : fof_plain_term (defined_infix_pred fof_term)?
-    | fof_defined_plain_term (defined_infix_pred fof_term)?
-    | defined_term defined_infix_pred fof_term
-    | fof_system_term (defined_infix_pred fof_term)?
-    | variable defined_infix_pred fof_term
+    : fof_plain_term ('=' fof_term)?
+    | fof_defined_plain_term ('=' fof_term)?
+    | defined_term '=' fof_term
+    | fof_system_term ('=' fof_term)?
+    | Upper_word '=' fof_term
     ;
 
 // Unreachable from tptp_file after optimization.
@@ -748,20 +756,21 @@ fof_atomic_formula
 
 // Unreachable from tptp_file after optimization.
 // fof_defined_atomic_formula
-//     : fof_defined_plain_term (defined_infix_pred fof_term)?
-//     | fof_plain_term defined_infix_pred fof_term
-//     | defined_term defined_infix_pred fof_term
-//     | fof_system_term defined_infix_pred fof_term
-//     | variable defined_infix_pred fof_term
+//     : fof_defined_plain_term ('=' fof_term)?
+//     | fof_plain_term '=' fof_term
+//     | defined_term '=' fof_term
+//     | fof_system_term '=' fof_term
+//     | Upper_word '=' fof_term
 //     ;
 
-fof_defined_plain_formula
-    : fof_defined_plain_term
-    ;
+// Parser alias inlined during optimization.
+// fof_defined_plain_formula
+//     : fof_defined_plain_term
+//     ;
 
 // Unreachable from tptp_file after optimization.
 // fof_defined_infix_formula
-//     : fof_term defined_infix_pred fof_term
+//     : fof_term '=' fof_term
 //     ;
 
 // Unreachable from tptp_file after optimization.
@@ -770,24 +779,25 @@ fof_defined_plain_formula
 //     ;
 
 fof_plain_term
-    : functor ('(' fof_arguments ')')?
+    : atomic_word ('(' fof_arguments ')')?
     ;
 
 fof_defined_term
     : defined_term
-    | fof_defined_atomic_term
+    | fof_defined_plain_term
     ;
 
-fof_defined_atomic_term
-    : fof_defined_plain_term
-    ;
+// Parser alias inlined during optimization.
+// fof_defined_atomic_term
+//     : fof_defined_plain_term
+//     ;
 
 fof_defined_plain_term
-    : defined_functor ('(' fof_arguments ')')?
+    : Dollar_word ('(' fof_arguments ')')?
     ;
 
 fof_system_term
-    : system_functor ('(' fof_arguments ')')?
+    : Dollar_dollar_word ('(' fof_arguments ')')?
     ;
 
 fof_arguments
@@ -796,7 +806,7 @@ fof_arguments
 
 fof_term
     : fof_function_term
-    | variable
+    | Upper_word
     ;
 
 fof_function_term
@@ -806,7 +816,7 @@ fof_function_term
     ;
 
 fof_sequent
-    : fof_formula_tuple gentzen_arrow fof_formula_tuple
+    : fof_formula_tuple '-->' fof_formula_tuple
     | '(' fof_sequent ')'
     ;
 
@@ -832,14 +842,14 @@ cnf_disjunction
     ;
 
 cnf_literal
-    : fof_plain_term ((defined_infix_pred fof_term)? | infix_inequality fof_term)
-    | fof_defined_plain_term (defined_infix_pred fof_term)?
-    | defined_term defined_infix_pred fof_term
-    | fof_system_term (defined_infix_pred fof_term)?
-    | variable (defined_infix_pred fof_term | infix_inequality fof_term)
+    : fof_plain_term (('=' fof_term)? | '!=' fof_term)
+    | fof_defined_plain_term ('=' fof_term)?
+    | defined_term '=' fof_term
+    | fof_system_term ('=' fof_term)?
+    | Upper_word ('=' fof_term | '!=' fof_term)
     | '~' (fof_atomic_formula | '(' fof_atomic_formula ')')
-    | fof_defined_term infix_inequality fof_term
-    | fof_system_term infix_inequality fof_term
+    | fof_defined_term '!=' fof_term
+    | fof_system_term '!=' fof_term
     ;
 
 thf_quantifier
@@ -849,7 +859,7 @@ thf_quantifier
     ;
 
 thf_unary_connective
-    : unary_connective
+    : '~'
     | ntf_short_connective
     ;
 
@@ -864,12 +874,13 @@ type_quantifier
     | '?*'
     ;
 
-subtype_sign
-    : '<<'
-    ;
+// Parser alias inlined during optimization.
+// subtype_sign
+//     : '<<'
+//     ;
 
 tff_unary_connective
-    : unary_connective
+    : '~'
     | ntf_short_connective
     ;
 
@@ -897,86 +908,101 @@ assoc_connective
     | '&'
     ;
 
-unary_connective
-    : '~'
-    ;
+// Parser alias inlined during optimization.
+// unary_connective
+//     : '~'
+//     ;
 
-gentzen_arrow
-    : '-->'
-    ;
+// Parser alias inlined during optimization.
+// gentzen_arrow
+//     : '-->'
+//     ;
 
-assignment
-    : ':='
-    ;
+// Parser alias inlined during optimization.
+// assignment
+//     : ':='
+//     ;
 
-identical
-    : '=='
-    ;
+// Parser alias inlined during optimization.
+// identical
+//     : '=='
+//     ;
 
 typeable_atom
-    : constant
+    : atomic_word
     | Distinct_object
     ;
 
 atomic_type
     : typeable_atom
-    | defined_constant
-    | system_type
+    | Dollar_word
+    | Dollar_dollar_word
     ;
 
 // Unreachable from tptp_file after optimization.
 // type_constant
-//     : type_functor
+//     : atomic_word
 //     ;
 
-type_functor
-    : atomic_word
-    ;
+// Parser alias inlined during optimization.
+// type_functor
+//     : atomic_word
+//     ;
 
-defined_type
-    : atomic_defined_word
-    ;
+// Parser alias inlined during optimization.
+// defined_type
+//     : Dollar_word
+//     ;
 
-system_type
-    : atomic_system_word
-    ;
+// Parser alias inlined during optimization.
+// system_type
+//     : Dollar_dollar_word
+//     ;
 
-defined_infix_pred
-    : infix_equality
-    ;
+// Parser alias inlined during optimization.
+// defined_infix_pred
+//     : '='
+//     ;
 
-infix_equality
-    : '='
-    ;
+// Parser alias inlined during optimization.
+// infix_equality
+//     : '='
+//     ;
 
-infix_inequality
-    : '!='
-    ;
+// Parser alias inlined during optimization.
+// infix_inequality
+//     : '!='
+//     ;
 
-constant
-    : functor
-    ;
+// Parser alias inlined during optimization.
+// constant
+//     : atomic_word
+//     ;
 
-functor
-    : atomic_word
-    ;
+// Parser alias inlined during optimization.
+// functor
+//     : atomic_word
+//     ;
 
-defined_constant
-    : defined_functor
-    ;
+// Parser alias inlined during optimization.
+// defined_constant
+//     : Dollar_word
+//     ;
 
-defined_functor
-    : atomic_defined_word
-    ;
+// Parser alias inlined during optimization.
+// defined_functor
+//     : Dollar_word
+//     ;
 
 // Unreachable from tptp_file after optimization.
 // system_constant
-//     : system_functor
+//     : Dollar_dollar_word
 //     ;
 
-system_functor
-    : atomic_system_word
-    ;
+// Parser alias inlined during optimization.
+// system_functor
+//     : Dollar_dollar_word
+//     ;
 
 th1_defined_term
     : '!!'
@@ -991,14 +1017,15 @@ defined_term
     | Distinct_object
     ;
 
-variable
-    : Upper_word
-    ;
+// Parser alias inlined during optimization.
+// variable
+//     : Upper_word
+//     ;
 
 source
     : dag_source
     | internal_source
-    | external_source
+    | file_source
     | '[' sources ']'
     ;
 
@@ -1012,27 +1039,30 @@ dag_source
     ;
 
 inference_record
-    : 'inference' '(' inference_rule ',' useful_info ',' parents ')'
+    : 'inference' '(' atomic_word ',' general_list ',' parents ')'
     ;
 
-inference_rule
-    : atomic_word
-    ;
+// Parser alias inlined during optimization.
+// inference_rule
+//     : atomic_word
+//     ;
 
 internal_source
-    : 'introduced' '(' intro_type ',' useful_info ',' parents ')'
+    : 'introduced' '(' atomic_word ',' general_list ',' parents ')'
     ;
 
-intro_type
-    : atomic_word
-    ;
+// Parser alias inlined during optimization.
+// intro_type
+//     : atomic_word
+//     ;
 
-external_source
-    : file_source
-    ;
+// Parser alias inlined during optimization.
+// external_source
+//     : file_source
+//     ;
 
 file_source
-    : 'file' '(' file_name file_info ')'
+    : 'file' '(' atomic_word file_info ')'
     ;
 
 file_info
@@ -1062,21 +1092,22 @@ parent_details
     ;
 
 optional_info
-    : ',' useful_info
+    : ',' general_list
     | nothing
     ;
 
-useful_info
-    : general_list
-    ;
+// Parser alias inlined during optimization.
+// useful_info
+//     : general_list
+//     ;
 
 include
-    : 'include' '(' file_name include_optionals ')' '.'
+    : 'include' '(' atomic_word include_optionals ')' '.'
     ;
 
 include_optionals
     : nothing
-    | ',' formula_selection (',' space_name)?
+    | ',' formula_selection (',' name)?
     ;
 
 formula_selection
@@ -1088,9 +1119,10 @@ name_list
     : name (',' name)*
     ;
 
-space_name
-    : name
-    ;
+// Parser alias inlined during optimization.
+// space_name
+//     : name
+//     ;
 
 general_term
     : general_data (':' general_term)?
@@ -1099,7 +1131,7 @@ general_term
 
 general_data
     : atomic_word ('(' general_terms ')')?
-    | variable
+    | Upper_word
     | number
     | Distinct_object
     | formula_data
@@ -1141,13 +1173,15 @@ atomic_word
     | Back_quoted
     ;
 
-atomic_defined_word
-    : Dollar_word
-    ;
+// Parser alias inlined during optimization.
+// atomic_defined_word
+//     : Dollar_word
+//     ;
 
-atomic_system_word
-    : Dollar_dollar_word
-    ;
+// Parser alias inlined during optimization.
+// atomic_system_word
+//     : Dollar_dollar_word
+//     ;
 
 number
     : Integer
@@ -1155,9 +1189,10 @@ number
     | Real
     ;
 
-file_name
-    : atomic_word
-    ;
+// Parser alias inlined during optimization.
+// file_name
+//     : atomic_word
+//     ;
 
 nothing
     :
