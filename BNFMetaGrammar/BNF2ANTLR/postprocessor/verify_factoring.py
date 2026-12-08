@@ -26,9 +26,9 @@ def replay(grammar: dict[str, tuple], log: Path, verifier: factor.Verifier):
         for count, line in enumerate(stream, 1):
             try:
                 entry = json.loads(line)
-                name = entry['rule']
-                dependencies = entry['dependencies']
-                recursive = entry['recursive']
+                name: str = entry['rule']
+                dependencies: list[str] = entry['dependencies']
+                recursive: bool = entry['recursive']
                 if (name not in grammar or not isinstance(dependencies, list)
                         or any(dep not in grammar or dep == name for dep in dependencies)
                         or type(recursive) is not bool or recursive and dependencies):
