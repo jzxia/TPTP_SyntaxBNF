@@ -140,6 +140,14 @@ class FactoringTests(unittest.TestCase):
 
 
 class TPTPIntegrationTest(unittest.TestCase):
+    def test_factors_previously_timed_out_tuple_prefix(self):
+        jar = verifier_jar()
+        reference = Path(__file__).parent / 'evaluation/reference/TPTP_optimized.g4'
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch) / reference.name
+            count = factor(reference, output, ANTLR_JAR, jar, ['tff_term=txf_tuple'])
+            self.assertEqual(1, count)
+
     def test_converter_factors_custom_output_and_records_replayable_proof(self):
         jar = verifier_jar()
         with tempfile.TemporaryDirectory() as scratch:

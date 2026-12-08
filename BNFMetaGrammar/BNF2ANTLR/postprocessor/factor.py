@@ -411,8 +411,9 @@ class Verifier:
         self.directory = directory
         self.timeout = timeout
         self.proofs = {}
-        if run([*command, '--version']).strip() != b'EPFL GrammarComparison bridge 1':
-            raise ValueError('Expected the bundled VerifyRewrite bridge')
+        if run([*command, '--version']).strip() != b'EPFL GrammarComparison bridge 2':
+            raise ValueError('Expected VerifyRewrite bridge 2. Rebuild the verifier JAR with '
+                             'postprocessor/build_verifier.sh')
 
     def check(self, name, before, after, rewrite, *, deadline=None):
         # Identical local grammars up to renaming have the same proof.

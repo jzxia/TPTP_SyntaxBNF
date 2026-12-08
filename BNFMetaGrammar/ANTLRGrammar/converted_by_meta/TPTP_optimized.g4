@@ -67,9 +67,11 @@ thf_formula
     ;
 
 thf_logic_formula
-    : thf_unit_formula (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?
-    | thf_binary_type
-    | thf_definition
+    : thf_quantified_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
+    | thf_atomic_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+ | identical thf_logic_formula)
+    | variable ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
+    | '(' thf_logic_formula ')' ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | infix_inequality thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | defined_infix_pred thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)? | Arrow (thf_unitary_type | thf_mapping_type) | (Star thf_unitary_type)+ | (Plus thf_unitary_type)+)
+    | thf_prefix_unary (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)?
     | thf_sequent
     ;
 
@@ -311,8 +313,14 @@ tff_formula
     ;
 
 tff_logic_formula
-    : tff_unit_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
-    | txf_definition
+    : tff_quantified_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
+    | tff_atomic_formula ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | identical tff_term)
+    | txf_unitary_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
+    | '(' tff_logic_formula ')' ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | tff_prefix_unary (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
+    | defined_term (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | txf_tuple (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | variable (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
     | txf_sequent
     ;
 
@@ -455,9 +463,13 @@ nxf_atom
     ;
 
 tff_term
-    : tff_logic_formula
-    | defined_term
-    | txf_tuple
+    : tff_quantified_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
+    | tff_atomic_formula ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | identical tff_term)
+    | variable ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | (infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?))
+    | '(' tff_logic_formula ')' ((nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?)
+    | tff_prefix_unary (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?
+    | defined_term ((infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?))?
+    | txf_tuple ((infix_inequality tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)? | defined_infix_pred tff_unitary_term (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)?) | gentzen_arrow txf_tuple)?
     ;
 
 tff_unitary_term
