@@ -1,10 +1,5 @@
 grammar TPTP_optimized;
 
-// Generated from SyntaxBNF-v10.0.0.2 using BNFMetaParser.g4.
-// ::= rules become parser rules; :== restrictions become comments;
-// ::- rules become tokens; ::: rules become lexer fragments unless
-// referenced directly by a parser rule.
-
 tptp_file
     : tptp_input* EOF
     ;
@@ -26,11 +21,6 @@ annotated_formula
 tpi_annotated
     : 'tpi' '(' name ',' formula_role ',' fof_formula annotations ')' '.'
     ;
-
-// Parser alias inlined during optimization.
-// tpi_formula
-//     : fof_formula
-//     ;
 
 thf_annotated
     : 'thf' '(' name ',' formula_role ',' thf_formula annotations ')' '.'
@@ -78,44 +68,6 @@ thf_logic_formula
     | thf_sequent
     ;
 
-// Unreachable from tptp_file after optimization.
-// thf_binary_formula
-//     : thf_quantified_formula (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
-//     | thf_atomic_formula ((nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+) | '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+) | '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+))
-//     | Upper_word (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
-//     | '(' thf_logic_formula ')' (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+ | Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
-//     | thf_prefix_unary (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     | Upper_word '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     | '(' thf_logic_formula ')' '!=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     | Upper_word '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     | '(' thf_logic_formula ')' '=' thf_unitary_term (nonassoc_connective thf_unit_formula | (Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_binary_pair
-//     : thf_unit_formula nonassoc_connective thf_unit_formula
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_binary_list
-//     : thf_unit_formula ((Vline thf_unit_formula)+ | ('&' thf_unit_formula)+ | ('@' thf_unit_formula)+)
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_or_formula
-//     : thf_unit_formula (Vline thf_unit_formula)+
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_and_formula
-//     : thf_unit_formula ('&' thf_unit_formula)+
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_apply_formula
-//     : thf_unit_formula ('@' thf_unit_formula)+
-//     ;
-
 thf_unit_formula
     : thf_quantified_formula
     | thf_atomic_formula ('!=' thf_unitary_term | '=' thf_unitary_term)?
@@ -152,20 +104,9 @@ thf_typed_variable
     : Upper_word ':' thf_top_level_type
     ;
 
-// Unreachable from tptp_file after optimization.
-// thf_unary_formula
-//     : thf_prefix_unary
-//     | thf_infix_unary
-//     ;
-
 thf_prefix_unary
     : thf_unary_connective thf_preunit_formula
     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_infix_unary
-//     : thf_unitary_term '!=' thf_unitary_term
-//     ;
 
 thf_atomic_formula
     : atomic_word ('(' thf_formula_list ')')?
@@ -178,35 +119,10 @@ thf_atomic_formula
     | Dollar_dollar_word ('(' thf_formula_list ')')?
     ;
 
-// Unreachable from tptp_file after optimization.
-// thf_plain_atomic
-//     : atomic_word
-//     | thf_tuple
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_defined_atomic
-//     : Dollar_word
-//     | thf_defined_term
-//     | '(' thf_conn_term ')'
-//     | nhf_long_connective
-//     | thf_let
-//     ;
-
 thf_defined_term
     : defined_term
     | th1_defined_term
     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_defined_infix
-//     : thf_unitary_term '=' thf_unitary_term
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_system_atomic
-//     : Dollar_dollar_word
-//     ;
 
 thf_let
     : '$let' '(' thf_let_types ',' thf_let_defns ',' thf_logic_formula ')'
@@ -252,18 +168,6 @@ thf_tuple
     : '[' (']' | thf_formula_list ']')
     ;
 
-// Unreachable from tptp_file after optimization.
-// thf_fof_function
-//     : Dollar_word '(' thf_formula_list ')'
-//     | Dollar_dollar_word '(' thf_formula_list ')'
-//     | atomic_word '(' thf_formula_list ')'
-//     ;
-
-// Parser alias inlined during optimization.
-// thf_arguments
-//     : thf_formula_list
-//     ;
-
 thf_formula_list
     : thf_logic_formula comma_thf_logic_formula*
     ;
@@ -285,39 +189,9 @@ thf_top_level_type
     | thf_prefix_unary ('@' thf_unit_formula)+
     ;
 
-// Parser alias inlined during optimization.
-// thf_unitary_type
-//     : thf_unitary_formula
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_apply_type
-//     : thf_apply_formula
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_binary_type
-//     : thf_unitary_formula (Arrow (thf_unitary_formula | thf_mapping_type) | (Star thf_unitary_formula)+ | (Plus thf_unitary_formula)+)
-//     ;
-
 thf_mapping_type
     : thf_unitary_formula (Arrow thf_unitary_formula)+
     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_xprod_type
-//     : thf_unitary_formula (Star thf_unitary_formula)+
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_union_type
-//     : thf_unitary_formula (Plus thf_unitary_formula)+
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// thf_subtype
-//     : atomic_type '<<' atomic_type
-//     ;
 
 thf_definition
     : thf_atomic_formula '==' thf_logic_formula
@@ -347,31 +221,6 @@ tff_logic_formula
     | txf_sequent
     ;
 
-// Unreachable from tptp_file after optimization.
-// tff_binary_formula
-//     : tff_unit_formula (nonassoc_connective tff_unit_formula | (Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// tff_binary_pair
-//     : tff_unit_formula nonassoc_connective tff_unit_formula
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// tff_binary_list
-//     : tff_unit_formula ((Vline tff_unit_formula)+ | ('&' tff_unit_formula)+)
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// tff_or_formula
-//     : tff_unit_formula (Vline tff_unit_formula)+
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// tff_and_formula
-//     : tff_unit_formula ('&' tff_unit_formula)+
-//     ;
-
 tff_unit_formula
     : tff_quantified_formula
     | tff_atomic_formula ('!=' tff_unitary_term | '=' tff_unitary_term)?
@@ -394,11 +243,6 @@ tff_unitary_formula
     | '(' tff_logic_formula ')'
     ;
 
-// Parser alias inlined during optimization.
-// txf_unitary_formula
-//     : Upper_word
-//     ;
-
 tff_quantified_formula
     : tff_quantifier '[' tff_variable_list ']' ':' tff_unit_formula
     ;
@@ -411,25 +255,9 @@ tff_variable
     : Upper_word (':' tff_atomic_type)?
     ;
 
-// Unreachable from tptp_file after optimization.
-// tff_typed_variable
-//     : Upper_word ':' tff_atomic_type
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// tff_unary_formula
-//     : tff_prefix_unary
-//     | tff_infix_unary
-//     ;
-
 tff_prefix_unary
     : tff_unary_connective tff_preunit_formula
     ;
-
-// Unreachable from tptp_file after optimization.
-// tff_infix_unary
-//     : tff_unitary_term '!=' tff_unitary_term
-//     ;
 
 tff_atomic_formula
     : tff_plain_atomic
@@ -441,21 +269,11 @@ tff_plain_atomic
     : atomic_word ('(' tff_arguments ')')?
     ;
 
-// Parser alias inlined during optimization.
-// tff_defined_atomic
-//     : tff_defined_plain
-//     ;
-
 tff_defined_plain
     : Dollar_word ('(' tff_arguments ')')?
     | nxf_atom
     | txf_let
     ;
-
-// Unreachable from tptp_file after optimization.
-// tff_defined_infix
-//     : tff_unitary_term '=' tff_unitary_term
-//     ;
 
 tff_system_atomic
     : Dollar_dollar_word ('(' tff_arguments ')')?
@@ -586,11 +404,6 @@ tff_type_list
     : tff_top_level_type (',' tff_top_level_type)*
     ;
 
-// Unreachable from tptp_file after optimization.
-// tff_subtype
-//     : atomic_type '<<' atomic_type
-//     ;
-
 txf_definition
     : tff_atomic_formula '==' tff_term
     ;
@@ -612,11 +425,6 @@ nhf_parameter
     | thf_definition
     ;
 
-// Parser alias inlined during optimization.
-// nhf_key_pair
-//     : thf_definition
-//     ;
-
 nxf_long_connective
     : '{' ntf_connective_name ('}' | '(' nxf_parameter_list ')' '}')
     ;
@@ -630,20 +438,10 @@ nxf_parameter
     | txf_definition
     ;
 
-// Parser alias inlined during optimization.
-// nxf_key_pair
-//     : txf_definition
-//     ;
-
 ntf_connective_name
     : Dollar_word
     | Dollar_dollar_word
     ;
-
-// Parser alias inlined during optimization.
-// ntf_defined_connective
-//     : Dollar_word
-//     ;
 
 ntf_index
     : Hash tff_unitary_term
@@ -679,42 +477,6 @@ fof_logic_formula
     : fof_unit_formula (nonassoc_connective fof_unit_formula | (Vline fof_unit_formula)+ | ('&' fof_unit_formula)+)?
     ;
 
-// Unreachable from tptp_file after optimization.
-// fof_binary_formula
-//     : fof_unit_formula (nonassoc_connective fof_unit_formula | (Vline fof_unit_formula)+ | ('&' fof_unit_formula)+)
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_binary_pair
-//     : fof_unit_formula nonassoc_connective fof_unit_formula
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_binary_list
-//     : fof_unit_formula ((Vline fof_unit_formula)+ | ('&' fof_unit_formula)+)
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_or_formula
-//     : fof_unit_formula (Vline fof_unit_formula)+
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_and_formula
-//     : fof_unit_formula ('&' fof_unit_formula)+
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_unary_formula
-//     : '~' fof_unit_formula
-//     | fof_infix_unary
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_infix_unary
-//     : fof_term '!=' fof_term
-//     ;
-
 fof_unit_formula
     : fof_quantified_formula
     | fof_plain_term (('=' fof_term | '!=' fof_term))?
@@ -725,13 +487,6 @@ fof_unit_formula
     | '(' fof_logic_formula ')'
     | '~' fof_unit_formula
     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_unitary_formula
-//     : fof_quantified_formula
-//     | fof_atomic_formula
-//     | '(' fof_logic_formula ')'
-//     ;
 
 fof_quantified_formula
     : fof_quantifier '[' fof_variable_list ']' ':' fof_unit_formula
@@ -749,35 +504,6 @@ fof_atomic_formula
     | Upper_word '=' fof_term
     ;
 
-// Unreachable from tptp_file after optimization.
-// fof_plain_atomic_formula
-//     : fof_plain_term
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_defined_atomic_formula
-//     : fof_defined_plain_term ('=' fof_term)?
-//     | fof_plain_term '=' fof_term
-//     | defined_term '=' fof_term
-//     | fof_system_term '=' fof_term
-//     | Upper_word '=' fof_term
-//     ;
-
-// Parser alias inlined during optimization.
-// fof_defined_plain_formula
-//     : fof_defined_plain_term
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_defined_infix_formula
-//     : fof_term '=' fof_term
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// fof_system_atomic_formula
-//     : fof_system_term
-//     ;
-
 fof_plain_term
     : atomic_word ('(' fof_arguments ')')?
     ;
@@ -786,11 +512,6 @@ fof_defined_term
     : defined_term
     | fof_defined_plain_term
     ;
-
-// Parser alias inlined during optimization.
-// fof_defined_atomic_term
-//     : fof_defined_plain_term
-//     ;
 
 fof_defined_plain_term
     : Dollar_word ('(' fof_arguments ')')?
@@ -874,11 +595,6 @@ type_quantifier
     | '?*'
     ;
 
-// Parser alias inlined during optimization.
-// subtype_sign
-//     : '<<'
-//     ;
-
 tff_unary_connective
     : '~'
     | ntf_short_connective
@@ -908,26 +624,6 @@ assoc_connective
     | '&'
     ;
 
-// Parser alias inlined during optimization.
-// unary_connective
-//     : '~'
-//     ;
-
-// Parser alias inlined during optimization.
-// gentzen_arrow
-//     : '-->'
-//     ;
-
-// Parser alias inlined during optimization.
-// assignment
-//     : ':='
-//     ;
-
-// Parser alias inlined during optimization.
-// identical
-//     : '=='
-//     ;
-
 typeable_atom
     : atomic_word
     | Distinct_object
@@ -938,71 +634,6 @@ atomic_type
     | Dollar_word
     | Dollar_dollar_word
     ;
-
-// Unreachable from tptp_file after optimization.
-// type_constant
-//     : atomic_word
-//     ;
-
-// Parser alias inlined during optimization.
-// type_functor
-//     : atomic_word
-//     ;
-
-// Parser alias inlined during optimization.
-// defined_type
-//     : Dollar_word
-//     ;
-
-// Parser alias inlined during optimization.
-// system_type
-//     : Dollar_dollar_word
-//     ;
-
-// Parser alias inlined during optimization.
-// defined_infix_pred
-//     : '='
-//     ;
-
-// Parser alias inlined during optimization.
-// infix_equality
-//     : '='
-//     ;
-
-// Parser alias inlined during optimization.
-// infix_inequality
-//     : '!='
-//     ;
-
-// Parser alias inlined during optimization.
-// constant
-//     : atomic_word
-//     ;
-
-// Parser alias inlined during optimization.
-// functor
-//     : atomic_word
-//     ;
-
-// Parser alias inlined during optimization.
-// defined_constant
-//     : Dollar_word
-//     ;
-
-// Parser alias inlined during optimization.
-// defined_functor
-//     : Dollar_word
-//     ;
-
-// Unreachable from tptp_file after optimization.
-// system_constant
-//     : Dollar_dollar_word
-//     ;
-
-// Parser alias inlined during optimization.
-// system_functor
-//     : Dollar_dollar_word
-//     ;
 
 th1_defined_term
     : '!!'
@@ -1016,11 +647,6 @@ defined_term
     : number
     | Distinct_object
     ;
-
-// Parser alias inlined during optimization.
-// variable
-//     : Upper_word
-//     ;
 
 source
     : dag_source
@@ -1042,24 +668,9 @@ inference_record
     : 'inference' '(' atomic_word ',' general_list ',' parents ')'
     ;
 
-// Parser alias inlined during optimization.
-// inference_rule
-//     : atomic_word
-//     ;
-
 internal_source
     : 'introduced' '(' atomic_word ',' general_list ',' parents ')'
     ;
-
-// Parser alias inlined during optimization.
-// intro_type
-//     : atomic_word
-//     ;
-
-// Parser alias inlined during optimization.
-// external_source
-//     : file_source
-//     ;
 
 file_source
     : 'file' '(' atomic_word file_info ')'
@@ -1096,11 +707,6 @@ optional_info
     | nothing
     ;
 
-// Parser alias inlined during optimization.
-// useful_info
-//     : general_list
-//     ;
-
 include
     : 'include' '(' atomic_word include_optionals ')' '.'
     ;
@@ -1119,11 +725,6 @@ name_list
     : name (',' name)*
     ;
 
-// Parser alias inlined during optimization.
-// space_name
-//     : name
-//     ;
-
 general_term
     : general_data (':' general_term)?
     | general_list
@@ -1136,11 +737,6 @@ general_data
     | Distinct_object
     | formula_data
     ;
-
-// Unreachable from tptp_file after optimization.
-// general_function
-//     : atomic_word '(' general_terms ')'
-//     ;
 
 formula_data
     : '$thf' '(' thf_formula ')'
@@ -1173,32 +769,16 @@ atomic_word
     | Back_quoted
     ;
 
-// Parser alias inlined during optimization.
-// atomic_defined_word
-//     : Dollar_word
-//     ;
-
-// Parser alias inlined during optimization.
-// atomic_system_word
-//     : Dollar_dollar_word
-//     ;
-
 number
     : Integer
     | Rational
     | Real
     ;
 
-// Parser alias inlined during optimization.
-// file_name
-//     : atomic_word
-//     ;
-
 nothing
     :
     ;
 
-// Preserve Lower_word spellings shadowed by implicit literal tokens.
 lower_word_token
     : Lower_word
     | 'cnf'
@@ -1213,77 +793,6 @@ lower_word_token
     | 'tpi'
     ;
 
-// Semantic restrictions from SyntaxBNF.
-// They constrain the language semantically and are intentionally
-// not added as alternative context-free productions.
-// line 55: <formula_role> :== axiom | hypothesis | definition | assumption | lemma | theorem | corollary | conjecture | negated_conjecture | plain | type | interpretation | logic | unknown
-// line 157: <thf_unitary_type> :== <thf_atomic_type> | <th1_quantified_type>
-// line 158: <thf_atomic_type> :== <type_constant> | <defined_type> | <variable> | (<thf_mapping_type>) | (<thf_atomic_type>)
-// line 160: <th1_quantified_type> :== <type_quantifier> [<thf_variable_list>] : <thf_unitary_type>
-// line 218: <tff_plain_atomic> :== <proposition> | <predicate>(<tff_arguments>)
-// line 226: <tff_defined_plain> :== <defined_proposition> | <defined_predicate>(<tff_arguments>) | <nxf_atom> | <txf_conditional> | <txf_let>
-// line 234: <tff_system_atomic> :== <system_proposition> | <system_predicate>(<tff_arguments>)
-// line 236: <txf_conditional> :== $ite(<tff_logic_formula>,<tff_term>,<tff_term>)
-// line 294: <ntf_connective_name> :== $box | $dia | {$necessary} | {$possible} | {$obligatory} | {$permissible} | {$knows} | {$canKnow} | {$believes} | {$canBelieve}
-// line 304: <ntf_semantics_spec> :== <ntf_logic_name> <identical> [<ntf_logic_spec_list>]
-// line 305: <ntf_logic_name> :== $modal | $alethic_modal | $deontic_modal | $epistemic_modal | $doxastic_modal | $intuitionistic
-// line 307: <ntf_logic_spec_list> :== <ntf_logic_spec> | <ntf_logic_spec>,<ntf_logic_spec_list>
-// line 308: <ntf_logic_spec> :== <ntf_domains_spec> | <ntf_designation_spec> | <ntf_terms_spec> | <ntf_modalities_spec> | <ntf_time_spec>
-// line 310: <ntf_domains_spec> :== $domains <identical> <ntf_domains_value>
-// line 311: <ntf_domains_value> :== <ntf_domain_type> | [<ntf_domain_type_list>]
-// line 312: <ntf_domain_type> :== $constant | $varying | $cumulative | $decreasing | <tff_atomic_type> <identical> <ntf_domains_value>
-// line 314: <ntf_domain_type_list> :== <ntf_domain_type> | <ntf_domain_type>,<ntf_domain_type_list>
-// line 315: <ntf_designation_spec> :== $designation <identical> <ntf_designation_value>
-// line 316: <ntf_designation_value> :== <ntf_designation_type> | [<ntf_designation_type_list>]
-// line 317: <ntf_designation_type> :== $rigid | $flexible | <tff_atomic_type> <identical> <ntf_designation_value>
-// line 319: <ntf_designation_type_list> :== <ntf_designation_type> | <ntf_designation_type>,<ntf_designation_type_list>
-// line 321: <ntf_terms_spec> :== $terms <identical> <ntf_terms_value>
-// line 322: <ntf_terms_value> :== <ntf_terms_type> | [<ntf_terms_type_list>]
-// line 323: <ntf_terms_type> :== $local | $global | <tff_atomic_type> <identical> <ntf_terms_value>
-// line 324: <ntf_terms_type_list> :== <ntf_terms_type> | <ntf_terms_type>,<ntf_terms_type_list>
-// line 325: <ntf_modalities_spec> :== $modalities <identical> <ntf_modalities_value>
-// line 326: <ntf_modalities_value> :== <ntf_modalities_type> | [<ntf_modalities_type_list>]
-// line 327: <ntf_modalities_type> :== <ntf_modal_system> | <ntf_modal_axiom> | <tff_atomic_type> <identical> <ntf_modalities_value>
-// line 329: <ntf_modalities_type_list> :== <ntf_modalities_type> | <ntf_modalities_type>,<ntf_modalities_type_list>
-// line 331: <ntf_time_spec> :== $time <identical> <ntf_time_value>
-// line 332: <ntf_time_value> :== <ntf_time_type> | [<ntf_time_type_list>]
-// line 333: <ntf_time_type> :== $reflexivity | $irreflexivity | $transitivity | $asymmetry | $anti_symmetry | $linearity | $forward_linearity | $backward_linearity | $beginning | $end | $no_beginning | $no_end | $density | $forward_discreteness | $backward_discreteness | <tff_atomic_type> <identical> <ntf_time_value>
-// line 338: <ntf_time_type_list> :== <ntf_time_type> | <ntf_time_type>,<ntf_time_type_list>
-// line 340: <ntf_modal_system> :== $modal_system_K | $modal_system_KB | $modal_system_K4 | $modal_system_K5 | $modal_system_K45 | $modal_system_KB5 | $modal_system_D | $modal_system_DB | $modal_system_D4 | $modal_system_D5 | $modal_system_D45 | $modal_system_M | $modal_system_B | $modal_system_S4 | $modal_system_S5 | $modal_system_S5U
-// line 346: <ntf_modal_axiom> :== $modal_axiom_K | $modal_axiom_M | $modal_axiom_B | $modal_axiom_D | $modal_axiom_4 | $modal_axiom_5 | $modal_axiom_CD | $modal_axiom_BoxM | $modal_axiom_C4 | $modal_axiom_C
-// line 380: <fof_plain_atomic_formula> :== <proposition> | <predicate>(<fof_arguments>)
-// line 383: <fof_defined_plain_formula> :== <defined_proposition> | <defined_predicate>(<fof_arguments>)
-// line 454: <atomic_type> :== <type_constant> | <defined_type> | <system_type>
-// line 464: <defined_type> :== $oType | $o | $iType | $i | $tType | $real | $rat | $int
-// line 472: <proposition> :== <predicate>
-// line 473: <predicate> :== <atomic_word>
-// line 474: <defined_proposition> :== <defined_predicate>
-// line 475: <defined_proposition> :== $true | $false
-// line 476: <defined_predicate> :== <atomic_defined_word>
-// line 477: <defined_predicate> :== $distinct | $less | $lesseq | $greater | $greatereq | $is_int | $is_rat
-// line 483: <system_proposition> :== <system_predicate>
-// line 484: <system_predicate> :== <atomic_system_word>
-// line 492: <defined_functor> :== $uminus | $sum | $difference | $product | $quotient | $quotient_e | $quotient_t | $quotient_f | $remainder_e | $remainder_t | $remainder_f | $floor | $ceiling | $truncate | $round | $abs | $to_int | $to_rat | $to_real
-// line 519: <intro_type> :== definition | tautology | assumption | theory
-// line 536: <useful_info> :== [] | [<info_items>]
-// line 537: <info_items> :== <info_item><comma_info_item>*
-// line 538: <comma_info_item> :== ,<info_item>
-// line 539: <info_item> :== <formula_item> | <inference_item> | <general_function>
-// line 541: <formula_item> :== <description_item> | <iquote_item>
-// line 542: <description_item> :== description(<atomic_word>)
-// line 543: <iquote_item> :== iquote(<atomic_word>)
-// line 548: <inference_item> :== <inference_status> | <assumptions_record> | <new_symbol_record> | <refutation>
-// line 550: <inference_status> :== status(<status_value>) | <inference_info>
-// line 566: <inference_info> :== <inference_rule>(<atomic_word>,<general_list>)
-// line 569: <assumptions_record> :== assumptions([<name_list>])
-// line 572: <refutation> :== refutation(<file_source>)
-// line 574: <new_symbol_record> :== new_symbols(<atomic_word>,[<new_symbol_list>])
-// line 575: <new_symbol_list> :== <principal_symbol> | <principal_symbol>,<new_symbol_list>
-// line 577: <principal_symbol> :== <functor> | <variable>
-// line 593: <general_data> :== bind(<variable>,<formula_data>) | bind_type(<variable>,<bound_type>)
-// line 594: <bound_type> :== $thf(<thf_top_level_type>) | $tff(<tff_top_level_type>)
-
-// Lexer rules derived from ::- and ::: definitions.
 Single_quoted
     : Single_quote Sq_char Sq_char* Single_quote
     ;
@@ -1516,7 +1025,6 @@ fragment Comment_char
     : ~[\r\n]
     ;
 
-// SyntaxBNF permits whitespace between tokens.
 WS
     : [ \t\r\n]+ -> skip
     ;

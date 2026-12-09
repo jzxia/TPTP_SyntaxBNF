@@ -795,7 +795,7 @@ def resolve_verifier_jar(path):
 
 def factor(source, destination, jar, verifier_jar, specifications=(),
            timeout=DEFAULT_PROOF_TIMEOUT, *, log=None, inline_aliases=True,
-           preserve_semantic_rules=False):
+           preserve_semantic_rules=False, preserve_comments=False):
     source = source.resolve()
     jar = jar.resolve()
     verifier_jar = resolve_verifier_jar(verifier_jar)
@@ -841,6 +841,9 @@ def factor(source, destination, jar, verifier_jar, specifications=(),
         output = render_edits(original, rules, grammar, reachable, baseline_lexer, fixed_orders,
                               inlined_aliases=inlined_aliases)
         after.write_bytes(output)
+        if not preserve_comments:
+            output = run([*reader, str(after), '--strip-comments'])
+            after.write_bytes(output)
         check_output(jar, after, reader, reachable, baseline_artifacts, baseline_lexer.signature)
 
     outputs = []
@@ -861,6 +864,9 @@ def add_rewrite_options(parser, *, use_defaults=True):
                         default=False if use_defaults else None,
                         help='retain rules named in :== restrictions and their '
                         'immediate parse-tree parents (default: disabled)')
+    parser.add_argument('--preserve-comments', action=argparse.BooleanOptionalAction,
+                        default=False if use_defaults else None,
+                        help='keep grammar comments in the optimized output (default: disabled)')
 
 
 def main():
@@ -883,7 +889,8 @@ def main():
         count = factor(args.input, args.output, args.antlr_jar,
                        args.verifier_jar, args.rule, args.proof_timeout,
                        log=args.proof_log, inline_aliases=args.inline_aliases,
-                       preserve_semantic_rules=args.preserve_semantic_rules)
+                       preserve_semantic_rules=args.preserve_semantic_rules,
+                       preserve_comments=args.preserve_comments)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Factoring failed: {error}\n')
     print(f'Wrote {args.output} with {count} EPFL-verified rewrite(s) and equivalent tokenization.')

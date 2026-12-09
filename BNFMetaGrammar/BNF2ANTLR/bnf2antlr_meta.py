@@ -437,8 +437,10 @@ def main(argv=None) -> int:
         arg_parser.error(f"invalid ANTLR grammar name: {args.output_grammar_name!r}")
     if not args.factor and (args.verifier_jar is not None or args.proof_log is not None):
         arg_parser.error("--verifier-jar and --proof-log require --factor")
-    if not args.factor and (args.inline_aliases is not None or args.preserve_semantic_rules is not None):
-        arg_parser.error("alias inlining and semantic preservation options require --factor")
+    if not args.factor and any(option is not None for option in (
+        args.inline_aliases, args.preserve_semantic_rules, args.preserve_comments,
+    )):
+        arg_parser.error("alias inlining and preservation options require --factor")
 
     try:
         output_path: Path = args.output
@@ -480,6 +482,7 @@ def main(argv=None) -> int:
                     baseline, output_path, antlr_jar, verifier_jar, log=args.proof_log,
                     inline_aliases=args.inline_aliases is not False,
                     preserve_semantic_rules=args.preserve_semantic_rules is True,
+                    preserve_comments=args.preserve_comments is True,
                 )
             factoring_summary = f" {count} EPFL-verified rewrite(s), with equivalent tokenization."
         else:

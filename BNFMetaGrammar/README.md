@@ -269,8 +269,9 @@ prefixes and convert homogeneous recursive lists into repetitions. The
 postprocessor verifies those rewrites with EPFL GrammarComparison and inlines
 single-symbol aliases by default. Use `--no-inline-aliases` to disable inlining.
 Use `--preserve-semantic-rules` to preserve parser rules mentioned in `:==`
-restrictions and their immediate caller contexts. The postprocessor checks that
-ANTLR generates the same tokenization up to numeric token IDs.
+restrictions and their immediate caller contexts. Use `--preserve-comments`
+to keep grammar comments in the optimized output. The postprocessor checks
+that ANTLR generates the same tokenization up to numeric token IDs.
 Generate and use each lexer with the parser built from the same grammar.
 
 ```sh

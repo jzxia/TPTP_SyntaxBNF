@@ -38,14 +38,15 @@ parser rules in place, including after focused scans. Declarations removed by
 alias inlining get the comment `Parser alias inlined during optimization.`
 When inlining or pruning would drop an implicit token or change its priority,
 the postprocessor declares the implicit literals as lexer rules to preserve
-tokenization.
+tokenization. The final pass removes grammar comments by default.
 
 ## Checked-in TPTP grammar
 
 The checked-in grammar uses the default whole-grammar pass on
 `SyntaxBNF-v10.0.0.2`. The proof log records 88 EPFL-verified rewrites. Alias
 inlining removes 35 alias declarations, and 152 parser rules remain active.
-The grammar keeps all 66 `:==` restrictions as comments.
+Use `--preserve-comments` when generating the grammar to include the 66
+`:==` restriction comments and the annotations for removed rules.
 
 ### Earlier run without alias inlining
 
@@ -146,6 +147,9 @@ These options apply to the standalone postprocessor and the converter's
   and list rewrites can still operate around them. Prefix factoring preserves
   alternative order when there are protected contexts. Start with the raw
   grammar to preserve the contexts defined by the converter.
+- **`--preserve-comments`** keeps ANTLR grammar comments in the optimized output,
+  including `:==` restrictions and annotations for removed rules. Semantic rule
+  protection reads the input comments in either output mode.
 
 The default pass scans parser rules in source order and can revisit a rule
 when an edit exposes another rewrite. To focus on specific rules, repeat
@@ -182,7 +186,8 @@ proof logs. [Original comparison inputs](evaluation/rejected.json)
 The grammar reader uses ANTLR's own AST. It supports the parser syntax
 emitted by the converter and rejects constructs such as grammar imports,
 parser actions, semantic predicates, and labeled alternatives. Rules with
-comments in their bodies are skipped during rewriting to preserve the comments.
+comments in their bodies are skipped during rewriting. Comment removal runs
+after those decisions.
 
 ## What the checks cover
 

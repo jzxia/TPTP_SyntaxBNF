@@ -18,7 +18,7 @@ import org.antlr.v4.tool.ast.GrammarAST;
 import org.antlr.v4.tool.ast.GrammarRootAST;
 import org.antlr.v4.tool.ast.QuantifierAST;
 
-/** Exports parser source ranges or a lexer signature independent of token numbering. */
+/** Reads parser source ranges, grammar comments, and lexer signatures. */
 class ReadGrammar {
     public static void main(String[] args) throws IOException {
         Tool tool = new Tool(new String[] {"-encoding", "UTF-8"});
@@ -31,7 +31,11 @@ class ReadGrammar {
 
         GrammarAST rules = (GrammarAST) root.getChild(1);
         if (args.length == 2) {
-            lexerSignature(root, rules, Path.of(args[1]));
+            if (args[1].equals("--strip-comments")) {
+                stripComments(root, Path.of(args[0]));
+            } else {
+                lexerSignature(root, rules, Path.of(args[1]));
+            }
             return;
         }
 
@@ -49,12 +53,77 @@ class ReadGrammar {
             require(start.getText().equals(name.getText()) && stop.getType() == ANTLRParser.SEMI, rule);
             boolean hasComment = false;
             for (int i = first; i <= last; i++) {
-                int type = root.tokenStream.get(i).getType();
-                hasComment |= type == ANTLRParser.COMMENT || type == ANTLRParser.DOC_COMMENT;
+                hasComment |= isComment(root.tokenStream.get(i));
             }
             System.out.printf("%s\t%d\t%d\t%b\t%s%n", name.getText(), start.getStartIndex(),
                     stop.getStopIndex() + 1, hasComment, alternatives((GrammarAST) rule.getChild(1)));
         }
+    }
+
+    private static boolean isComment(Token token) {
+        return token.getType() == ANTLRParser.COMMENT || token.getType() == ANTLRParser.DOC_COMMENT;
+    }
+
+    private static boolean isHorizontalSpace(char c) {
+        return c == ' ' || c == '\t';
+    }
+
+    private static boolean isLineBreak(char c) {
+        return c == '\r' || c == '\n';
+    }
+
+    private static void stripComments(GrammarRootAST root, Path path) throws IOException {
+        StringBuilder text = new StringBuilder(Files.readString(path));
+        // ANTLR source offsets and StringBuilder both count UTF-16 code units.
+        for (int i = root.tokenStream.size() - 1; i >= 0; i--) {
+            Token token = root.tokenStream.get(i);
+            if (!isComment(token)) {
+                continue;
+            }
+            CommonToken comment = (CommonToken) token;
+            int start = comment.getStartIndex();
+            int end = comment.getStopIndex() + 1;
+            int left = start;
+            int right = end;
+            while (left > 0 && isHorizontalSpace(text.charAt(left - 1))) {
+                left--;
+            }
+            while (right < text.length() && isHorizontalSpace(text.charAt(right))) {
+                right++;
+            }
+            if (right < text.length() && !isLineBreak(text.charAt(right))) {
+                // Keep the neighboring grammar tokens separate.
+                text.replace(start, end, " ");
+                continue;
+            }
+            if (left == 0 || isLineBreak(text.charAt(left - 1))) {
+                // Remove standalone comment lines, including CRLF endings.
+                if (right < text.length() && text.charAt(right) == '\r') {
+                    right++;
+                }
+                if (right < text.length() && text.charAt(right) == '\n') {
+                    right++;
+                }
+                int preceding = left;
+                if (preceding > 0 && text.charAt(preceding - 1) == '\n') {
+                    preceding--;
+                }
+                if (preceding > 0 && text.charAt(preceding - 1) == '\r') {
+                    preceding--;
+                }
+                while (preceding > 0 && isHorizontalSpace(text.charAt(preceding - 1))) {
+                    preceding--;
+                }
+                if (preceding == 0 || isLineBreak(text.charAt(preceding - 1))) {
+                    // Keep one blank separator when a comment block had one on each side.
+                    while (right < text.length() && isLineBreak(text.charAt(right))) {
+                        right++;
+                    }
+                }
+            }
+            text.delete(left, right);
+        }
+        System.out.print(text);
     }
 
     private static void lexerSignature(GrammarRootAST root, GrammarAST rules, Path vocabulary)
@@ -81,7 +150,7 @@ class ReadGrammar {
             List<String> ruleTokens = new ArrayList<>();
             for (int i = rule.getTokenStartIndex(); i <= rule.getTokenStopIndex(); i++) {
                 Token token = root.tokenStream.get(i);
-                if (token.getChannel() == Token.DEFAULT_CHANNEL) {
+                if (token.getChannel() == Token.DEFAULT_CHANNEL && !isComment(token)) {
                     ruleTokens.add(quote(token.getText()));
                 }
             }

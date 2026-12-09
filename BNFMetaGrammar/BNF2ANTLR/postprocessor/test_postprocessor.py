@@ -77,7 +77,8 @@ class FactoringTests(unittest.TestCase):
             "WS : [ \\t]+ -> skip;\n"
         )
         log = self.directory / 'rewrites.jsonl'
-        count = factor(before, after, ANTLR_JAR, verifier_jar(), ['entry', 'untouched'], 15, log=log)
+        count = factor(before, after, ANTLR_JAR, verifier_jar(), ['entry', 'untouched'], 15,
+                       log=log, preserve_comments=True)
         self.assertEqual(1, count)
         self.assertEqual((1, 1), verify(before, after, log, ANTLR_JAR, verifier_jar(), 15))
         text = after.read_text(encoding='utf-8')
@@ -102,7 +103,7 @@ class FactoringTests(unittest.TestCase):
         log = self.directory / 'reachability.jsonl'
         jar = verifier_jar()
         self.assertEqual(1, factor(before, after, ANTLR_JAR, jar, ['choice=item'], log=log,
-                                   inline_aliases=False))
+                                   inline_aliases=False, preserve_comments=True))
         self.assertEqual((1, 1), verify(before, after, log, ANTLR_JAR, jar, 15))
         text = after.read_text(encoding='utf-8')
         remark = '// Unreachable from tptp_file after optimization.\n'
@@ -135,7 +136,7 @@ class FactoringTests(unittest.TestCase):
         log = self.directory / 'protected.jsonl'
         jar = verifier_jar()
         command = [sys.executable, str(POSTPROCESSOR), str(before), '-o', str(after),
-                   '--verifier-jar', str(jar)]
+                   '--verifier-jar', str(jar), '--preserve-comments']
         run([*command, '--preserve-semantic-rules', '--proof-log', str(log)])
         text = after.read_text(encoding='utf-8')
         for line in ("branch : alias_to_hook 'x' | semantic_rule 'y';",
@@ -162,6 +163,29 @@ class FactoringTests(unittest.TestCase):
         self.assertIn("// Parser alias inlined during optimization.\n// punctuation : ':';", text)
         self.assertIn("// Unreachable from tptp_file after optimization.\n// orphan_leaf : 'o';", text)
 
+    def test_strips_grammar_comments_by_default(self):
+        before, after = self.grammar(
+            "// Unicode comment 🐾\n"
+            "tptp_file : a/* inline separator */b '//' '/*' '*/' EOF; // trailing comment\n"
+            "a : 'x';\n"
+            "b : 'y';\n"
+            "orphan : 'o';\n"
+            "dead : a;\n"
+            "// <orphan> :== o\n"
+            "/** lexer documentation */\n"
+            "SLASH_OR_STAR : [/*]; /* lexer comment */\n"
+        )
+        before.write_bytes(before.read_bytes().replace(b'\n', b'\r\n'))
+        factor(before, after, ANTLR_JAR, verifier_jar(), preserve_semantic_rules=True)
+        output = after.read_bytes()
+        self.assertNotIn(b'\n', output.replace(b'\r\n', b''))
+        self.assertEqual(
+            b"grammar Example;\r\ntptp_file : a b '//' '/*' '*/' EOF;\r\n"
+            b"a : 'x';\r\nb : 'y';\r\norphan : 'o';\r\n"
+            b"SLASH_OR_STAR : [/*];\r\n",
+            output,
+        )
+
     def test_alias_inlining_preserves_implicit_literal_priority(self):
         before, after = self.grammar(
             "entry : escaped 'x' EOF | 'A' 'y' EOF;\n"
@@ -169,7 +193,7 @@ class FactoringTests(unittest.TestCase):
         )
         log = self.directory / 'inlined-literals.jsonl'
         jar = verifier_jar()
-        self.assertEqual(0, factor(before, after, ANTLR_JAR, jar, log=log))
+        self.assertEqual(0, factor(before, after, ANTLR_JAR, jar, log=log, preserve_comments=True))
         text = after.read_text(encoding='utf-8')
         self.assertIn(": '\\u0041' 'x' EOF", text)
         self.assertIn("// Parser alias inlined during optimization.\n// escaped : '\\u0041';", text)
@@ -206,7 +230,8 @@ class FactoringTests(unittest.TestCase):
         self.assertEqual(0, factor(before, after, ANTLR_JAR, jar, log=log))
         self.assertEqual((0, 0), verify(before, after, log, ANTLR_JAR, jar, 15))
         text = after.read_text(encoding='utf-8')
-        self.assertIn("// dead : 'reserved' | '\\u0041';", text)
+        self.assertNotIn('dead', text)
+        self.assertNotIn('//', text)
         self.assertIn("T__0 : 'reserved' ;\nT__1 : '\\u0041' ;\nT__2 : 'A' ;\n", text)
 
     def test_dropping_empty_alternative_fails_epfl(self):
@@ -327,11 +352,12 @@ class TPTPIntegrationTest(unittest.TestCase):
                           '--proof-log', str(log)])
             self.assertIn(b'1 EPFL-verified rewrite', output)
             self.assertIn("item\n    : 'x' ('y')?", factored.read_text(encoding='utf-8'))
+            self.assertNotIn(b'//', factored.read_bytes())
             self.assertEqual((1, 1), verify(original, factored, log, ANTLR_JAR, jar, 15))
 
             protected = work / 'protected' / original.name
             run([*convert, '-o', str(protected), '--factor', '--verifier-jar', str(jar),
-                 '--preserve-semantic-rules'])
+                 '--preserve-semantic-rules', '--preserve-comments'])
             self.assertEqual(original.read_bytes(), protected.read_bytes())
 
             prior = factored.read_bytes()
