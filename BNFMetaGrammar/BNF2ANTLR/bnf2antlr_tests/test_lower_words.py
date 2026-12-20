@@ -11,6 +11,7 @@ from antlr4.atn.PredictionMode import PredictionMode
 from antlr4.error.ErrorListener import ErrorListener
 
 from BNFMetaGrammar.BNF2ANTLR import bnf2antlr_meta as converter
+from BNFMetaGrammar.BNF2ANTLR.bnf2antlr_tests import SAMPLE_BNF
 
 
 class Diagnostics(ErrorListener):
@@ -31,7 +32,7 @@ class LowerWordTests(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix="bnf-lower-words-test-")
         cls.addClassCleanup(cls.temporary.cleanup)
         directory = Path(cls.temporary.name)
-        input_path = converter.select_input_file()
+        input_path = SAMPLE_BNF
         source, lexer, definitions = converter.parse_syntax_bnf(
             input_path,
             converter.DEFAULT_METAGRAMMAR, converter.DEFAULT_ANTLR_JAR,

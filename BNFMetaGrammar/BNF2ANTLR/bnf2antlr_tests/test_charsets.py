@@ -11,6 +11,7 @@ from antlr4.atn.PredictionMode import PredictionMode
 from antlr4.error.ErrorListener import ErrorListener
 
 from BNFMetaGrammar.BNF2ANTLR import bnf2antlr_meta as converter
+from BNFMetaGrammar.BNF2ANTLR.bnf2antlr_tests import SAMPLE_BNF
 
 
 class CharsetTests(unittest.TestCase):
@@ -235,7 +236,7 @@ class CharsetTests(unittest.TestCase):
                         self.convert(f"<sample> ::: {charset}\n", Path(tmp), "Invalid")
 
     def test_full_syntax_bnf(self):
-        source = converter.select_input_file().read_text()
+        source = SAMPLE_BNF.read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory(prefix="bnf-corpus-test-") as tmp:
             directory = Path(tmp)
             definitions, grammar = self.convert(source, directory, "Corpus")

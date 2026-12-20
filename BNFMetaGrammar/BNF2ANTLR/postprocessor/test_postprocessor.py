@@ -10,6 +10,7 @@ from unittest.mock import Mock
 from antlr4 import CommonTokenStream, InputStream, Token
 from antlr4.error.ErrorListener import ErrorListener
 
+from BNFMetaGrammar.BNF2ANTLR.bnf2antlr_tests import SAMPLE_BNF
 from BNFMetaGrammar.BNF2ANTLR.postprocessor.factor import (
     ANTLR_JAR, REPO, VERIFIER_JAR_ENV, Rewrite, Rule, Verifier, factor, factor_rules,
     proof_log, resolve_verifier_jar, run,
@@ -374,7 +375,7 @@ class TPTPIntegrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             work = Path(scratch)
             original = work / 'original' / factored.name
-            run([sys.executable, str(CONVERTER), '-o', str(original),
+            run([sys.executable, str(CONVERTER), str(SAMPLE_BNF), '-o', str(original),
                  '--output-grammar-name', original.stem])
             parsers = []
             for version, grammar in [('original', original), ('factored', factored)]:
