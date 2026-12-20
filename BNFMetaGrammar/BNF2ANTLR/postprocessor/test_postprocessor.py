@@ -328,6 +328,36 @@ class FactoringTests(unittest.TestCase):
 
 
 class TPTPIntegrationTest(unittest.TestCase):
+    def test_strict_selection_precedes_factoring_and_proof_replay(self):
+        jar = verifier_jar()
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            bnf = work / 'example.bnf'
+            bnf.write_text(
+                "<TPTP_file> ::= <item> <tail>\n"
+                "<item> ::= broad\n"
+                "<item> :== <helper>\n"
+                "<helper> :== x | x y\n"
+                "<tail> ::= a | a b\n"
+                "<tail> :== <missing>\n", encoding='utf-8',
+            )
+            original = work / 'raw' / 'Example.g4'
+            factored = work / 'factored' / original.name
+            log = work / 'edits.jsonl'
+            convert = [sys.executable, str(CONVERTER), str(bnf), '--strict',
+                       '--output-grammar-name', 'Example']
+            run([*convert, '-o', str(original)])
+            run([*convert, '-o', str(factored), '--factor', '--verifier-jar', str(jar),
+                 '--preserve-semantic-rules', '--proof-log', str(log)])
+            grammar = factored.read_text(encoding='utf-8')
+            self.assertIn("item\n    : helper\n", grammar)
+            self.assertIn("helper\n    : 'x'\n    | 'x' 'y'\n", grammar)
+            # Semantic protection keeps the shorter alternative first.
+            self.assertIn("tail\n    : 'a' ( | 'b')", grammar)
+            self.assertNotIn('broad', grammar)
+            self.assertNotIn('missing', grammar)
+            self.assertEqual((1, 1), verify(original, factored, log, ANTLR_JAR, jar, 15))
+
     def test_factors_previously_timed_out_tuple_prefix(self):
         jar = verifier_jar()
         reference = Path(__file__).parent / 'evaluation/reference/TPTP_optimized.g4'
