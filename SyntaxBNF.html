@@ -1,8 +1,7 @@
 <HTML><HEAD><TITLE>TPTP Syntax</TITLE><LINK REL="icon" HREF="https://tptp.org/Logos/TPTPBNF.png" type="image/png" /></HEAD><BODY><A NAME="TOPOFPAGE"></A><TT>
 %--------------------------------------------------------------------------------------------------<BR>
-%&nbsp;v10.0.0.1&nbsp;-&nbsp;Removed&nbsp;redundant&nbsp;()s&nbsp;from&nbsp;&lt;real&gt;,&nbsp;&lt;unsigned_real&gt;,&nbsp;&lt;exp_integer&gt;,&nbsp;&lt;rational&gt;,<BR>
-%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;integer&gt;,&nbsp;&lt;unsigned_integer&gt;,&nbsp;&lt;do_char&gt;,&nbsp;&lt;sq_char&gt;,&nbsp;&lt;alpha&gt;,&nbsp;&lt;alpha_numeric&gt;.<BR>
-%&nbsp;v10.0.0.2&nbsp;-&nbsp;Added&nbsp;()s&nbsp;to&nbsp;(&lt;thf_mapping_type&gt;)&nbsp;in&nbsp;&lt;thf_atomic_type&gt;.<BR>
+%&nbsp;v10.0.1.1&nbsp;-&nbsp;Reordered&nbsp;&lt;defined_proposition&gt;&nbsp;and&nbsp;&lt;defined_predicate&gt;<BR>
+%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;-&nbsp;Added&nbsp;&lt;tff_defined_term&gt;&nbsp;and&nbsp;&lt;thf_defined_term&gt;&nbsp;semantic&nbsp;rules.<BR>
 %--------------------------------------------------------------------------------------------------<BR>
 %----README&nbsp;...&nbsp;this&nbsp;header&nbsp;provides&nbsp;important&nbsp;meta-&nbsp;and&nbsp;usage&nbsp;information<BR>
 %----<BR>
@@ -28,7 +27,7 @@
 %----Multiple&nbsp;languages&nbsp;are&nbsp;defined.&nbsp;Depending&nbsp;on&nbsp;your&nbsp;need,&nbsp;you&nbsp;can&nbsp;implement&nbsp;just&nbsp;the&nbsp;one(s)&nbsp;you<BR>
 %----need.&nbsp;The&nbsp;common&nbsp;rules&nbsp;for&nbsp;atoms,&nbsp;terms,&nbsp;etc,&nbsp;come&nbsp;after&nbsp;the&nbsp;definitions&nbsp;of&nbsp;the&nbsp;languages,&nbsp;and<BR>
 %----mostly&nbsp;all&nbsp;needed&nbsp;for&nbsp;all&nbsp;the&nbsp;languages.<BR>
-%----<A HREF="#TOPOFPAGE">Top of Page</A>-----------------------------------------------------------------------------------<BR>
+%--------------------------------------------------------------------------------------------------<BR>
 %----Files.&nbsp;Empty&nbsp;file&nbsp;is&nbsp;OK.<BR>
 &lt;<A NAME="TPTP_file">TPTP_file</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#TPTP_input">TPTP_input</A>&gt;*<BR>
 &lt;<A NAME="TPTP_input">TPTP_input</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#annotated_formula">annotated_formula</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#include">include</A>&gt;<BR>
@@ -214,6 +213,8 @@
 &lt;<A NAME="tff_infix_unary">tff_infix_unary</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#tff_unitary_term">tff_unitary_term</A>&gt;&nbsp;&lt;<A HREF="#infix_inequality">infix_inequality</A>&gt;&nbsp;&lt;<A HREF="#tff_unitary_term">tff_unitary_term</A>&gt;<BR>
 <BR>
 %FOR&nbsp;PLAIN&nbsp;TFF&nbsp;&lt;tff_atomic_formula&gt;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;fof_atomic_formula&gt;<BR>
+%----Atoms&nbsp;hand&nbsp;off&nbsp;the&nbsp;syntax&nbsp;to&nbsp;terms,&nbsp;because&nbsp;they&nbsp;look&nbsp;the&nbsp;same.&nbsp;Separating&nbsp;them&nbsp;causes&nbsp;a<BR>
+%----conflict.<BR>
 &lt;<A NAME="tff_atomic_formula">tff_atomic_formula</A>&gt;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#tff_plain_atomic">tff_plain_atomic</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#tff_defined_atomic">tff_defined_atomic</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#tff_system_atomic">tff_system_atomic</A>&gt;<BR>
 &lt;<A NAME="tff_plain_atomic">tff_plain_atomic</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#constant">constant</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#functor">functor</A>&gt;(&lt;<A HREF="#tff_arguments">tff_arguments</A>&gt;)<BR>
 &lt;<A NAME="tff_plain_atomic">tff_plain_atomic</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:==&nbsp;&lt;<A HREF="#proposition">proposition</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#predicate">predicate</A>&gt;(&lt;<A HREF="#tff_arguments">tff_arguments</A>&gt;)<BR>
@@ -245,6 +246,7 @@
 &lt;<A NAME="nxf_atom">nxf_atom</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#nxf_long_connective">nxf_long_connective</A>&gt;&nbsp;@&nbsp;(&lt;<A HREF="#tff_arguments">tff_arguments</A>&gt;)<BR>
 <BR>
 &lt;<A NAME="tff_term">tff_term</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#tff_logic_formula">tff_logic_formula</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#defined_term">defined_term</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#txf_tuple">txf_tuple</A>&gt;<BR>
+&lt;<A NAME="tff_defined_term">tff_defined_term</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:==&nbsp;&lt;<A HREF="#tff_logic_formula">tff_logic_formula</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#tff_plain_atomic">tff_plain_atomic</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#defined_term">defined_term</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#txf_tuple">txf_tuple</A>&gt;<BR>
 &lt;<A NAME="tff_unitary_term">tff_unitary_term</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#tff_atomic_formula">tff_atomic_formula</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#defined_term">defined_term</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#txf_tuple">txf_tuple</A>&gt;&nbsp;|&nbsp;&lt;<A HREF="#variable">variable</A>&gt;&nbsp;|<BR>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(&lt;<A HREF="#tff_logic_formula">tff_logic_formula</A>&gt;)<BR>
 &lt;<A NAME="txf_tuple">txf_tuple</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;[]&nbsp;|&nbsp;[&lt;<A HREF="#tff_arguments">tff_arguments</A>&gt;]<BR>
@@ -473,8 +475,9 @@
 &lt;<A NAME="proposition">proposition</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:==&nbsp;&lt;<A HREF="#predicate">predicate</A>&gt;<BR>
 &lt;<A NAME="predicate">predicate</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:==&nbsp;&lt;<A HREF="#atomic_word">atomic_word</A>&gt;<BR>
 &lt;<A NAME="defined_proposition">defined_proposition</A>&gt;&nbsp;&nbsp;:==&nbsp;&lt;<A HREF="#defined_predicate">defined_predicate</A>&gt;<BR>
-&lt;<A NAME="defined_proposition">defined_proposition</A>&gt;&nbsp;&nbsp;:==&nbsp;$true&nbsp;|&nbsp;$false<BR>
 &lt;<A NAME="defined_predicate">defined_predicate</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;:==&nbsp;&lt;<A HREF="#atomic_defined_word">atomic_defined_word</A>&gt;<BR>
+%----These&nbsp;are&nbsp;the&nbsp;currently&nbsp;allowed&nbsp;values<BR>
+&lt;<A NAME="defined_proposition">defined_proposition</A>&gt;&nbsp;&nbsp;:==&nbsp;$true&nbsp;|&nbsp;$false<BR>
 &lt;<A NAME="defined_predicate">defined_predicate</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;:==&nbsp;$distinct&nbsp;|<BR>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$less&nbsp;|&nbsp;$lesseq&nbsp;|&nbsp;$greater&nbsp;|&nbsp;$greatereq&nbsp;|&nbsp;$is_int&nbsp;|&nbsp;$is_rat<BR>
 %----$distinct&nbsp;is&nbsp;part&nbsp;of&nbsp;the&nbsp;TXF&nbsp;and&nbsp;THF&nbsp;languages.&nbsp;$distinct&nbsp;is&nbsp;always&nbsp;written&nbsp;in&nbsp;functional&nbsp;<BR>
@@ -490,6 +493,7 @@
 &lt;<A NAME="functor">functor</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#atomic_word">atomic_word</A>&gt;<BR>
 &lt;<A NAME="defined_constant">defined_constant</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#defined_functor">defined_functor</A>&gt;<BR>
 &lt;<A NAME="defined_functor">defined_functor</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;::=&nbsp;&lt;<A HREF="#atomic_defined_word">atomic_defined_word</A>&gt;<BR>
+%No&nbsp;defined&nbsp;constants&nbsp;(yet)&nbsp;&lt;defined_constant&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:==<BR>
 &lt;<A NAME="defined_functor">defined_functor</A>&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:==&nbsp;$uminus&nbsp;|&nbsp;$sum&nbsp;|&nbsp;$difference&nbsp;|&nbsp;$product&nbsp;|<BR>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$quotient&nbsp;|&nbsp;$quotient_e&nbsp;|&nbsp;$quotient_t&nbsp;|&nbsp;$quotient_f&nbsp;|<BR>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$remainder_e&nbsp;|&nbsp;$remainder_t&nbsp;|&nbsp;$remainder_f&nbsp;|<BR>
