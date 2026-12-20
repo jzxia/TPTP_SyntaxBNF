@@ -2,8 +2,9 @@
 """Convert the stable TPTP SyntaxBNF notation to an ANTLR4 combined grammar
 (lexer rules and parser rules in one ANTLR .g4 file).
 
-::= defines parser rules, :== becomes comments, ::- defines tokens,
-and ::: defines fragments (or tokens when referenced directly by parser rules).
+::= defines parser rules, ::- defines tokens, and ::: defines fragments
+(or tokens when referenced directly by parser rules). By default :== becomes
+comments. Use --strict to apply restrictions whose dependencies are defined.
 """
 
 import argparse
@@ -13,7 +14,8 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections import Counter
+from collections import Counter, deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -179,6 +181,78 @@ def parse_syntax_bnf(input_path: Path, metagrammar_path: Path, antlr_jar_path: P
     return bnf_source_text, LexerClass, definitions
 
 
+@dataclass
+class StrictSelection:
+    rules: list[Definition]
+    replacements: int
+    helpers: int
+    skipped: dict[str, list[str]]
+
+
+def parser_dependencies(
+    roots: Iterable[str], graph: dict[str, list[tuple[str, int]]],
+) -> tuple[set[str], list[str]]:
+    """Find reachable rules and one shortest path to each undefined reference."""
+    pending: deque[tuple[str, ...]] = deque((name,) for name in roots)
+    seen = {path[0] for path in pending}
+    missing = []
+    while pending:
+        path = pending.popleft()
+        for name, line in graph[path[-1]]:
+            if name in seen:
+                continue
+            seen.add(name)
+            if name in graph:
+                pending.append((*path, name))
+            else:
+                chain = " -> ".join(f"<{part}>" for part in (*path, name))
+                missing.append(f"line {line}: undefined <{name}> via {chain}")
+    return seen, missing
+
+
+def select_strict_definitions(
+    syntactic: list[Definition], semantic: list[Definition], lexical_names: set[str],
+) -> StrictSelection:
+    """Apply each last :== definition if complete, then collect required helpers."""
+    def references(rule: Definition) -> list[tuple[str, int]]:
+        refs = []
+        for alt in rule.expression.parserAlternative():
+            for element in alt.parserElement():
+                if element.NONTERMINAL():
+                    name = element.start.text[1:-1]
+                    if name not in lexical_names:
+                        refs.append((name, element.start.line))
+        return refs
+
+    regular = {rule.name: references(rule) for rule in syntactic}
+    restrictions = {rule.name: rule for rule in semantic if rule.name not in lexical_names}
+    graph = regular | {name: references(rule) for name, rule in restrictions.items()}
+
+    # Check every candidate against the same graph. Falling back early could
+    # hide a missing dependency from another restriction that calls this one.
+    skipped = {}
+    for name in regular:
+        if name in restrictions:
+            _, missing = parser_dependencies([name], graph)
+            if missing:
+                skipped[name] = missing
+
+    # A fallback can both orphan helpers and introduce new dependencies.
+    # Every ::= rule is emitted, even if the start rule cannot reach it.
+    for name in skipped:
+        graph[name] = regular[name]
+    reachable, missing = parser_dependencies(regular, graph)
+    if missing:
+        raise ConversionError("\n".join(missing))
+
+    selected = [rule if rule.name in skipped else restrictions.get(rule.name, rule)
+                for rule in syntactic]
+    helpers = [rule for name, rule in restrictions.items()
+               if name in reachable and name not in regular]
+    replacements = sum(rule.separator == ":==" for rule in selected)
+    return StrictSelection(selected + helpers, replacements, len(helpers), skipped)
+
+
 def lexer_name(name: str) -> str:
     return name[0].upper() + name[1:]
 
@@ -265,7 +339,7 @@ class GrammarConverter:
                  definitions: list[Definition],
                  bnf_source_file_name: str,
                  metagrammar_name: str,
-                 output_grammar_name: str) -> None:
+                 output_grammar_name: str, *, strict: bool = False) -> None:
         self.bnf_source_text = bnf_source_text
         self.bnf_source_file_name = bnf_source_file_name
         self.metagrammar_name = metagrammar_name
@@ -274,13 +348,19 @@ class GrammarConverter:
         self.semantic  = [d for d in definitions if d.separator == ":=="]
         self.lexical   = [d for d in definitions if d.separator in ("::-", ":::")]
         self.lexical_names = {d.name for d in self.lexical}
+        self.strict_selection = None
+        if strict:
+            self.strict_selection = select_strict_definitions(
+                self.syntactic, self.semantic, self.lexical_names,
+            )
+            self.syntactic = self.strict_selection.rules
+            # Keep the active source comments for --preserve-semantic-rules.
+            self.semantic = [rule for rule in self.syntactic if rule.separator == ":=="]
         self.token_type_id_bare_word: int = cast(Any, LexerClass).BARE_WORD
 
         syntactic_alternatives = [a for d in self.syntactic for a in d.expression.parserAlternative()]
 
-        # Collect nonterminal names referenced directly by syntactic rules (::=).
-        # A ::: rule referenced directly by a ::= rule becomes a token-producing lexer rule;
-        # otherwise, it becomes an ANTLR fragment.
+        # Only macros referenced directly by selected parser rules produce tokens.
         self.references_by_syntactic: set[str] = {
             element.NONTERMINAL().getText()[1:-1]
             for a in syntactic_alternatives for element in a.parserElement()
@@ -360,11 +440,14 @@ class GrammarConverter:
         if debug:
             self.print_debug_info()
 
+        parser_note = "// ::= rules become parser rules; :== restrictions become comments;"
+        if self.strict_selection:
+            parser_note = "// Strict mode uses the last :== definition when all references resolve."
         blocks = [
             f"grammar {self.output_grammar_name};\n"
             "\n"
             f"// Generated from {self.bnf_source_file_name} using {self.metagrammar_name}.\n"
-            "// ::= rules become parser rules; :== restrictions become comments;\n"
+            f"{parser_note}\n"
             "// ::- rules become tokens; ::: rules become lexer fragments unless\n"
             "// referenced directly by a parser rule.\n"
         ]
@@ -385,7 +468,7 @@ class GrammarConverter:
             )
 
         if self.semantic:
-            comments = [
+            comments = ["// Active semantic definitions from SyntaxBNF."] if self.strict_selection else [
                 "// Semantic restrictions from SyntaxBNF.",
                 "// They constrain the language semantically and are intentionally",
                 "// not added as alternative context-free productions.",
@@ -423,6 +506,8 @@ def main(argv=None) -> int:
         help="output grammar name (default: TPTP)")
     arg_parser.add_argument("--metagrammar", type=Path, default=DEFAULT_METAGRAMMAR)
     arg_parser.add_argument("--antlr-jar", type=Path, default=DEFAULT_ANTLR_JAR)
+    arg_parser.add_argument("--strict", action="store_true",
+        help="apply the last :== definition per name, keeping ::= for incomplete restrictions")
     arg_parser.add_argument("--factor", action="store_true",
         help="optimize parser rules and verify the rewrites")
     arg_parser.add_argument("--verifier-jar", type=Path,
@@ -470,7 +555,13 @@ def main(argv=None) -> int:
         converter = GrammarConverter(
             bnf_source_text, LexerClass, definitions,
             input_path.name, args.metagrammar.name, args.output_grammar_name,
+            strict=args.strict,
         )
+        selection = converter.strict_selection
+        if selection:
+            for name, reasons in selection.skipped.items():
+                for reason in reasons:
+                    print(f"warning: --strict kept ::= for <{name}> ({reason})", file=sys.stderr)
         output_grammar_text: str = converter.convert(debug=args.debug)
 
         factoring_summary = ""
@@ -493,12 +584,15 @@ def main(argv=None) -> int:
         return 1
 
     counts = Counter(d.separator for d in definitions)
-    parser_rules = counts['::='] + bool(converter.lower_word_wrapper_name)
+    parser_rules = len(converter.syntactic) + bool(converter.lower_word_wrapper_name)
     rule_summary = f"{parser_rules} parser rules"
     if args.factor:
         rule_summary += " before optimization"
     print(f"Wrote {output_path} ({rule_summary}, {counts['::-']} tokens, "
           f"{counts[':::']} macros, {counts[':==']} semantic restrictions).{factoring_summary}")
+    if selection:
+        print(f"Strict mode applied {selection.replacements} restriction(s), "
+              f"skipped {len(selection.skipped)}, and added {selection.helpers} semantic-only rule(s).")
     return 0
 
 
