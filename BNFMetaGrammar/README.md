@@ -101,16 +101,15 @@ Install the matching runtime once:
 python3 -m pip install -r BNFMetaGrammar/BNF2ANTLR/requirements.txt
 ```
 
-From the repository root, run the converter:
+From the repository root, specify the input when more than one
+`SyntaxBNF-v*` file is present.
 
 ```bash
-python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py
+python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py SyntaxBNF-v10.0.1.1
 ```
 
-By default, the converter takes as its input
-the file under the repository root whose name begins with `SyntaxBNF-v`,
-and generates `TPTP.g4` in the default output directory,
-`BNFMetaGrammar/ANTLRGrammar/converted_by_meta`.
+You can omit the input when exactly one such file exists in the repository
+root. The default output is `BNFMetaGrammar/ANTLRGrammar/converted_by_meta/TPTP.g4`.
 
 Alternatively, specify an input path and use `-o` to select the output path:
 
@@ -121,8 +120,6 @@ python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py \
   --output-grammar-name CustomTPTP
 ```
 
-The input path can be omitted when using `-o`; input selection then uses the default described above.
-
 The converter requires Java and the repository's `ANTLRParsers/antlr-4.13.2-complete.jar`.
 Alternative metagrammar and jar paths can be selected with `--metagrammar` and `--antlr-jar`.
 The selected metagrammar must have its companion `BNFMetaLexer.g4` in the same directory.
@@ -131,13 +128,58 @@ Use `--debug` to print the generated lexer/parser class names, inheritance chain
 token names, lexer modes, parser rule names, and the generated `document()` method source:
 
 ```bash
-python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py --debug
+python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py SyntaxBNF-v10.0.1.1 --debug
 ```
+
+### Apply semantic restrictions with `--strict`
+
+By default, the converter emits `::=` productions as parser rules and records
+`:==` restrictions in comments. To apply the restrictions, generate a separate
+grammar with `--strict`.
+
+```bash
+python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py SyntaxBNF-v10.0.1.1 \
+  --strict -o /tmp/strict/TPTP.g4
+```
+
+For each regular rule, the converter considers the **last** `:==` definition
+of the same name. It follows references through regular rules and semantic
+helpers, including recursive groups. References to lexer tokens and macros
+count as defined. All restrictions are checked together before any fallback.
+
+If a restriction depends on a missing definition, the converter keeps the
+entire original `::=` production. A warning on standard error gives the
+missing reference's line and a dependency path for each skipped restriction.
+An earlier `:==` definition cannot substitute for an incomplete final one.
+After fallback, the converter includes only the semantic helpers needed by
+the selected parser rules. An undefined reference that remains in those
+rules stops conversion before the output is written.
+
+Both `SyntaxBNF-v10.0.1.0` and `SyntaxBNF-v10.0.1.1` apply 13 restrictions
+and add 10 semantic helpers. The one skipped restriction has this dependency
+path ending at the undefined `<status_value>`.
+
+```text
+<useful_info> -> <info_items> -> <info_item> -> <inference_item> -> <inference_status> -> <status_value>
+```
+
+The generated rule stays `useful_info : general_list`. Rules it calls can
+still have their own restrictions. In particular, the restriction on
+`general_data` limits it to bindings, so the strict parser rejects
+`fof(a,plain,p,inference(r,[status(thm)],[b])).` even with this fallback.
+Use the default mode for general syntax parsing. Strict mode implements
+the selected productions and does not check constraints stated in prose.
+
+Selection precedes operator recognition, keyword handling, lexer macro
+promotion, and optional [factoring](#automatic-grammar-factoring). For proof
+replay, generate the raw and factored grammars with the same input,
+`--strict` setting, and grammar name. With `--strict`, the source comments
+used by `--preserve-semantic-rules` describe the active `:==` definitions.
 
 ### How to test the metagrammar-driven converter
 
-Run the converter, generated-lexer, and lower-word parser regression checks
-from the repository root:
+Run the converter and generated parser tests, including strict conversion
+of the repository's SyntaxBNF files, from the repository root.
 
 ```bash
 python3 -m unittest discover -s BNFMetaGrammar/BNF2ANTLR/bnf2antlr_tests -p 'test_*.py'
@@ -172,8 +214,8 @@ explain why implicit literal tokens take precedence.
 
 #### Helper parser rule (wrapper)
 
-The converter now generates a helper parser rule (wrapper) `lower_word_token`
-from literal strings (keywords) that appear on the RHS of syntactic definitions (::=)
+The converter generates a helper parser rule (wrapper) `lower_word_token`
+from literal strings (keywords) that appear on the RHS of selected parser rules
 and match the BNF's `<lower_word>` lexical definition.
 (The Python converter assumes the definition of `<lower_word>` is `[a-z][A-Za-z0-9_]*`.)
 All parser references to `<lower_word>` use the wrapper,
@@ -202,9 +244,9 @@ file_source
 
 This adaptation restores valid ordinary-symbol uses under ANTLR's token model.
 It adds parser alternatives; the lexer definitions and special keyword
-productions remain unchanged. The list is derived from `::=` productions rather
-than hard-coded; comments and `:==` restrictions are excluded. If the wrapper
-name is already taken, the converter uses an available numbered suffix.
+productions remain unchanged. Only active productions contribute keywords,
+including selected `:==` definitions in strict mode. If the wrapper name is
+already taken, the converter uses an available numbered suffix.
 
 #### Correctly parsed uses of `file`
 
@@ -256,11 +298,11 @@ through generic defined-constant/functor productions. See the
 [TPTP language documentation](https://tptp.org/UserDocs/TPTPLanguage/TPTPLanguage.shtml)
 for interpreted symbols and let expressions.
 
-Therefore, `atomic_defined_word : Dollar_word` remains unchanged. This is an
-intentional restriction of the broad `::=` grammar, not full enforcement of
-`:==` semantics: unknown dollar words can still parse. Symbols appearing only
-in semantic restrictions, such as `$true`, `$sum`, and `$ite`, do not create
-implicit tokens and already reach the parser as `Dollar_word`.
+Therefore, `atomic_defined_word : Dollar_word` remains unchanged. In default
+mode, unknown dollar words can still parse. Symbols appearing only in
+semantic restrictions, such as `$true`, `$sum`, and `$ite`, reach the parser
+as `Dollar_word`. In strict mode, selected restrictions can introduce
+implicit tokens for these symbols.
 
 ## Automatic grammar factoring
 
@@ -275,7 +317,7 @@ that ANTLR generates the same tokenization up to numeric token IDs.
 Generate and use each lexer with the parser built from the same grammar.
 
 ```sh
-python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py --factor \
+python3 BNFMetaGrammar/BNF2ANTLR/bnf2antlr_meta.py SyntaxBNF-v10.0.1.1 --factor \
   --verifier-jar /path/to/epfl.jar -o /tmp/factored/TPTP.g4
 ```
 
